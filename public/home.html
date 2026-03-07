@@ -23,6 +23,9 @@
 			}</script>
 	<script type="module">
 		import { loadPreviews, fetchUserState, updateMyWorldsButton,dynamicMargin } from './script.js';
+		import { getAuthUrl, storeTokenFromUrl } from './auth.js';
+		window.__authLoginUrl = getAuthUrl();
+		storeTokenFromUrl();
 		let currentIndex = 0;
 		const itemsPerPage = 9;
 		const myWorldsButton = document.getElementById('myWorldsButton');
@@ -41,7 +44,7 @@
 		Load Button, Initialization
 		*/
 		function redirectToLogin() {
-			window.location.href = '/login';
+			window.location.href = window.__authLoginUrl || '/';
 		}
 		const observer = initializeObserver();
 		loadPreviews(observer); 
@@ -116,7 +119,7 @@
 	<div class="header-container">
 		<h1>Sixty Worlds</h1>
 		<input type="text" id="search-bar" placeholder="Find a world...">
-		<button onclick="window.location.href='/login';" class="text-button" ; id="myWorldsButton">Sign In / Sign Up</button>
+		<button onclick="window.location.href=window.__authLoginUrl || '/';" class="text-button" ; id="myWorldsButton">Sign In / Sign Up</button>
 	</div>
 
 	<main>

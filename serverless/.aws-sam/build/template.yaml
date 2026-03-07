@@ -1,0 +1,552 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Sixty Worlds serverless backend
+Parameters:
+  StageName:
+    Type: String
+    Default: dev
+  Region:
+    Type: String
+    Default: us-east-2
+  CognitoUserPoolId:
+    Type: String
+  CognitoUserPoolClientId:
+    Type: String
+  CognitoIssuer:
+    Type: String
+    Description: e.g. https://cognito-idp.us-east-2.amazonaws.com/us-east-2_ArF7gdgij
+  PreviewBucket:
+    Type: String
+    Default: sixtyworlds-previews
+  ModelBucket:
+    Type: String
+    Default: sixtyworlds-models
+Globals:
+  Function:
+    Runtime: nodejs18.x
+    Timeout: 10
+    MemorySize: 256
+    Environment:
+      Variables:
+        REGION:
+          Ref: Region
+        WORLDS_TABLE:
+          Ref: WorldsTable
+        AUTHORS_TABLE:
+          Ref: AuthorsTable
+        COMMENTS_TABLE:
+          Ref: CommentsTable
+        SCENES_TABLE:
+          Ref: ScenesTable
+        META_TABLE:
+          Ref: MetaTable
+        PREVIEW_BUCKET:
+          Ref: PreviewBucket
+        MODEL_BUCKET:
+          Ref: ModelBucket
+Resources:
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName:
+        Ref: StageName
+      CorsConfiguration:
+        AllowOrigins:
+        - '*'
+        AllowHeaders:
+        - '*'
+        AllowMethods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+      Auth:
+        Authorizers:
+          CognitoJWT:
+            JwtConfiguration:
+              issuer:
+                Ref: CognitoIssuer
+              audience:
+              - Ref: CognitoUserPoolClientId
+            IdentitySource: $request.header.Authorization
+  WorldsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: serial
+        AttributeType: S
+      - AttributeName: gsi_time_pk
+        AttributeType: S
+      - AttributeName: gsi_time_sk
+        AttributeType: S
+      - AttributeName: gsi_likes_pk
+        AttributeType: S
+      - AttributeName: gsi_likes_sk
+        AttributeType: S
+      - AttributeName: author_uid
+        AttributeType: S
+      - AttributeName: gsi_author_sk
+        AttributeType: S
+      KeySchema:
+      - AttributeName: serial
+        KeyType: HASH
+      GlobalSecondaryIndexes:
+      - IndexName: GSI_time
+        KeySchema:
+        - AttributeName: gsi_time_pk
+          KeyType: HASH
+        - AttributeName: gsi_time_sk
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+      - IndexName: GSI_likes
+        KeySchema:
+        - AttributeName: gsi_likes_pk
+          KeyType: HASH
+        - AttributeName: gsi_likes_sk
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+      - IndexName: GSI_author
+        KeySchema:
+        - AttributeName: author_uid
+          KeyType: HASH
+        - AttributeName: gsi_author_sk
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+  AuthorsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: uid
+        AttributeType: S
+      KeySchema:
+      - AttributeName: uid
+        KeyType: HASH
+  CommentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: serial
+        AttributeType: S
+      - AttributeName: sk
+        AttributeType: S
+      KeySchema:
+      - AttributeName: serial
+        KeyType: HASH
+      - AttributeName: sk
+        KeyType: RANGE
+  ScenesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: serial
+        AttributeType: S
+      - AttributeName: sk
+        AttributeType: S
+      - AttributeName: associatedCommentId
+        AttributeType: S
+      KeySchema:
+      - AttributeName: serial
+        KeyType: HASH
+      - AttributeName: sk
+        KeyType: RANGE
+      GlobalSecondaryIndexes:
+      - IndexName: GSI_comment
+        KeySchema:
+        - AttributeName: associatedCommentId
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+        Projection:
+          ProjectionType: ALL
+  MetaTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+      - AttributeName: name
+        AttributeType: S
+      KeySchema:
+      - AttributeName: name
+        KeyType: HASH
+  GetPreviewsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetPreviewsFunction
+      Handler: src/handlers/getPreviews.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/getPreviews
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: WorldsTable
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: AuthorsTable
+      - S3ReadPolicy:
+          BucketName:
+            Ref: PreviewBucket
+    Metadata:
+      SamResourceId: GetPreviewsFunction
+  GetModelFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetModelFunction
+      Handler: src/handlers/getModel.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/getModel/{serial}
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: WorldsTable
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: AuthorsTable
+      - S3ReadPolicy:
+          BucketName:
+            Ref: ModelBucket
+    Metadata:
+      SamResourceId: GetModelFunction
+  UploadWorldFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: UploadWorldFunction
+      Handler: src/handlers/uploadWorld.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/uploadWorld
+            Method: POST
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: WorldsTable
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: AuthorsTable
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: MetaTable
+      - S3WritePolicy:
+          BucketName:
+            Ref: PreviewBucket
+      - S3WritePolicy:
+          BucketName:
+            Ref: ModelBucket
+    Metadata:
+      SamResourceId: UploadWorldFunction
+  GetCommentsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetCommentsFunction
+      Handler: src/handlers/getComments.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/comments
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: CommentsTable
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: AuthorsTable
+    Metadata:
+      SamResourceId: GetCommentsFunction
+  AddCommentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: AddCommentFunction
+      Handler: src/handlers/addComment.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/comments
+            Method: POST
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: CommentsTable
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: AddCommentFunction
+  DeleteCommentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: DeleteCommentFunction
+      Handler: src/handlers/deleteComment.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/comments/{id}
+            Method: DELETE
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: CommentsTable
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: DeleteCommentFunction
+  GetScenesBySerialFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetScenesBySerialFunction
+      Handler: src/handlers/getScenesBySerial.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: GetScenesBySerialFunction
+  AddSceneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: AddSceneFunction
+      Handler: src/handlers/addScene.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes
+            Method: POST
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: AddSceneFunction
+  UpdateSceneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: UpdateSceneFunction
+      Handler: src/handlers/updateScene.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/{sceneId}
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: UpdateSceneFunction
+  DeleteSceneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: DeleteSceneFunction
+      Handler: src/handlers/deleteScene.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/{sceneId}
+            Method: DELETE
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: DeleteSceneFunction
+  GetScenesByCommentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetScenesByCommentFunction
+      Handler: src/handlers/getScenesByComment.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/comment/{commentId}
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: GetScenesByCommentFunction
+  GetScenesByProjectFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetScenesByProjectFunction
+      Handler: src/handlers/getScenesByProject.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/project/{serial}
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: GetScenesByProjectFunction
+  RearrangeScenesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: RearrangeScenesFunction
+      Handler: src/handlers/rearrangeScenes.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/{serial}/rearrange
+            Method: PUT
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: RearrangeScenesFunction
+  RenameSceneFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: RenameSceneFunction
+      Handler: src/handlers/renameScene.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/scenes/{serial}/rename
+            Method: PATCH
+            Auth:
+              Authorizer: CognitoJWT
+      Policies:
+      - DynamoDBCrudPolicy:
+          TableName:
+            Ref: ScenesTable
+    Metadata:
+      SamResourceId: RenameSceneFunction
+  GetAuthorNameFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetAuthorNameFunction
+      Handler: src/handlers/getAuthorName.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/getAuthorName/{uid}
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: AuthorsTable
+    Metadata:
+      SamResourceId: GetAuthorNameFunction
+  GetAuthorUidFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: GetAuthorUidFunction
+      Handler: src/handlers/getAuthorUid.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/getAuthorUID/{serial}
+            Method: GET
+      Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: WorldsTable
+      - DynamoDBReadPolicy:
+          TableName:
+            Ref: AuthorsTable
+    Metadata:
+      SamResourceId: GetAuthorUidFunction
+  UserStateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: UserStateFunction
+      Handler: src/handlers/userState.handler
+      Events:
+        Api:
+          Type: HttpApi
+          Properties:
+            ApiId:
+              Ref: HttpApi
+            Path: /api/user-state
+            Method: GET
+    Metadata:
+      SamResourceId: UserStateFunction
+Outputs:
+  ApiUrl:
+    Description: API base URL
+    Value:
+      Fn::Sub: https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}

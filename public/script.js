@@ -2,6 +2,7 @@ let currentIndex = 0;
 const itemsPerPage = 9;
 const BASE_URL = 'https://sixtyworlds.com';
 import { showLoadingGear, hideLoadingGear } from './ui.js';
+import { getUserInfo, authFetch, getAuthUrl } from './auth.js';
 /*
    #####
   ##   ##
@@ -303,14 +304,10 @@ information from csv or server
 */
 export async function fetchUserState() {
 	try {
-		const response = await fetch('/api/user-state');
-		if (!response.ok) {
-			throw new Error(`HTTP error! Status: ${response.status}`);
-		}
-		const data = await response.json();
+		const userInfo = getUserInfo();
 		return {
-			isAuthenticated: data.isAuthenticated,
-			userInfo: data.userInfo || null,
+			isAuthenticated: !!userInfo,
+			userInfo: userInfo || null,
 		};
 	} catch (error) {
 		console.error('Error fetching user state:', error);
@@ -401,10 +398,11 @@ export async function loadAllScenes() {
   }
 
   export async function addSceneToServer(scene) {
-	const response = await fetch('/api/scenes', {
+	const response = await authFetch('/api/scenes', {
 	  method: 'POST',
 	  headers: { 'Content-Type': 'application/json' },
 	  body: JSON.stringify({
+		serial: scene.serial,
 		sequence: 1, // Default or calculate dynamically
 		commentId: scene.commentId || null, // Optional association
 		position: scene.position,
@@ -417,7 +415,7 @@ export async function loadAllScenes() {
   }
   
   export async function deleteSceneOnServer(serial) {
-	const response = await fetch(`/api/scenes/${serial}`, {
+	const response = await authFetch(`/api/scenes/${serial}`, {
 	  method: 'DELETE'
 	});
 	if (!response.ok) throw new Error("Failed to delete scene");
@@ -458,7 +456,7 @@ export function updateMyWorldsButton(isAuthenticated, userInfo) {
 		myWorldsButton.href = '/profile';
 	} else {
 		myWorldsButton.textContent = 'Sign In / Sign Up';
-		myWorldsButton.href = '/login';
+		myWorldsButton.href = getAuthUrl();
 	}
 }
 

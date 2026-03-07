@@ -65,13 +65,7 @@ const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
 require('dotenv').config();
 const s3 = new S3Client({
     region: 'us-east-2', // Replace with your region
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
-    },
 });
-// console.log(process.env.AWS_ACCESS_KEY_ID)
-// console.log(process.env.AWS_SECRET_ACCESS_KEY)
 const csvFilePath_Worlds = 'worlds.csv'
 const csvFilePath_Authors = 'authors.csv'
 const destination_login = `${BASE_URL}/callback`

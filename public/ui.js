@@ -1,6 +1,7 @@
 import { updateCameraPosition, getCurrentPosRot } from './load.js';
 import { uploadWorld } from './upload.js';
 import { fetchUserState, getAuthorNameByUID } from './script.js';
+import { getAuthUrl, authFetch } from './auth.js';
 let isUploaded = false;
 let visiActive = true; // Global visibility state
 
@@ -338,7 +339,7 @@ export function updateMyWorldsButton(isAuthenticated, userInfo) {
         myWorldsButton.href = '/profile';
     } else {
         myWorldsButton.textContent = 'Sign In / Sign Up';
-        myWorldsButton.href = '/login';
+        myWorldsButton.href = getAuthUrl();
     }
 }
 
@@ -462,7 +463,7 @@ export function createCommentUI(model_Object) {
 
                 const positionArray = getCurrentPosRot();
 
-                const response = await fetch('/api/comments', {
+                const response = await authFetch('/api/comments', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
