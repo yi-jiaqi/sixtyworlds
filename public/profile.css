@@ -1,0 +1,86 @@
+.profile-page .home-brand-title {
+  letter-spacing: 0.03em;
+}
+
+.profile-page .home-brand-slogan {
+  max-width: min(62vw, 700px);
+}
+
+.profile-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.profile-action-btn {
+  border: none;
+  background: transparent;
+  color: #20314b;
+  padding: 4px 2px;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.profile-action-btn:hover {
+  text-decoration: underline;
+}
+
+.profile-action-btn-primary {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(32, 49, 75, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.profile-action-btn-primary:hover {
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.profile-page .world-about {
+  gap: 6px;
+}
+
+@media (max-width: 920px) {
+  .profile-actions {
+    gap: 6px;
+  }
+
+  .profile-action-btn {
+    font-size: 12px;
+  }
+
+  .profile-action-btn-primary {
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 720px) {
+  .profile-page .home-header {
+    gap: 8px;
+  }
+
+  .profile-actions {
+    display: grid;
+    grid-auto-flow: row;
+    justify-items: end;
+    gap: 3px;
+  }
+
+  .profile-action-btn {
+    padding: 2px 0;
+    font-size: 11px;
+  }
+
+  .profile-action-btn-primary {
+    padding: 5px 8px;
+  }
+
+  .profile-page .home-brand-slogan {
+    max-width: 50vw;
+  }
+}

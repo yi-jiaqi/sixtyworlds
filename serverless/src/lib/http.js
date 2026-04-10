@@ -27,5 +27,14 @@ export function getPathParam(event, key) {
 }
 
 export function getJwtClaims(event) {
-  return event.requestContext?.authorizer?.jwt?.claims || null;
+  const claims = event.requestContext?.authorizer?.jwt?.claims || null;
+  if (claims?.sub) return claims;
+
+  if (process.env.LOCAL_AUTH_BYPASS === '1') {
+    const headers = event.headers || {};
+    const localSub = headers['x-local-user-sub'] || headers['X-Local-User-Sub'] || process.env.LOCAL_USER_SUB || 'local-dev-user';
+    return { sub: localSub };
+  }
+
+  return claims;
 }

@@ -2,149 +2,54 @@
 <html>
 
 <head>
-	<title>Sixty Worlds - Prototype 1.7</title>
-	<link rel="stylesheet" href="/style.css">
-	<script type="importmap">
-		{
-		  "imports": {
-			"three": "../build/three.module.js",
-			"three/addons/": "../jsm/"
-		  }
-		}</script>
-	<script type="module">
-		import { loadPreviews, fetchUserState, updateMyWorldsButton,openUploadWindow } from './script.js';
-		let currentIndex = 0;
-		const itemsPerPage = 9;
-		const myWorldsButton = document.getElementById('myWorldsButton');
-		let { isAuthenticated, userInfo } = await fetchUserState()
-		const author_name = userInfo.nickname
-		const author_UID = userInfo.sub
-
-
-		/*
-			 ##
-			###
-		   # ##
-		  #  ##
-		 #######
-			 ##
-			 ##
-		Load Button, Initialization
-		*/
-		function redirectToLogin() {
-			window.location.href = '/home.html';
-		}
-
-
-
-		if (isAuthenticated && userInfo) {
-			console.log("[Authenticated]")
-			myWorldsButton.textContent = `My Worlds - ${userInfo.nickname}`;
-
-
-			const observer = initializeObserver();
-			loadPreviews(observer,'author',userInfo.sub);
-		} else {
-			myWorldsButton.textContent = `My Worlds - ERROR`;
-		}
-
-
-
-		/*
-		  #######
-		  ##
-		  ##
-		  ######
-			   ##
-		  ##   ##
-		   #####
-		Scrolling, observer, load previews
-		*/
-
-		window.onload = function () {
-			const observer = initializeObserver();
-			loadPreviews(observer,'author',author_UID); // Initial preview load with observer
-
-		};
-
-		// Function to initialize the IntersectionObserver
-		function initializeObserver() {
-			const observer = new IntersectionObserver((entries, observer) => {
-				loadMorePreviews(entries, observer);
-			}, {
-				root: null,
-				rootMargin: '-200px',
-				threshold: 1.0 // Trigger when sentinel is fully in view
-			});
-
-			// Observe the sentinel for infinite scroll
-			const sentinel = document.getElementById('sentinel');
-			if (sentinel) {
-				observer.observe(sentinel);
-			} else {
-				console.error('Sentinel element not found');
-			}
-
-			return observer;
-		}
-
-		// Function to handle observer-triggered loading
-		function loadMorePreviews(entries, observer) {
-			entries.forEach(entry => {
-				if (entry.isIntersecting) {
-					loadPreviews(observer,'author',author_UID);
-				}
-			});
-		}
-
-		/*
-		   #####
-		  ##
-		  ##
-		  ######
-		  ##   ##
-		  ##   ##
-		   #####
-		Opening the model - In the control mode!
-		*/
-		document.getElementById('uploadBtn').addEventListener('click', openUploadWindow);
-		// document.getElementById('uploadBtn').addEventListener('click', popup);
-
-		function popup(){
-			alert("This is still under construction! Feel free to contact jy4421@nyu.edu");
-		}
-		/*
-		Opening Process:
-		1.function openUploadWindow()
-			1-1. fileInput.onchange
-			1-2. reader.onload
-			1-3. blob
-			1-4. window.open(`/tour.html?blobUrl=${encodedBlobUrl}`, '_blank');
-		2.tour.html
-			2-1. 
-		*/
-
-	</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sixty Worlds - My Worlds</title>
+  <link rel="icon" type="image/svg+xml" href="/static/sixty-worlds-logo.svg">
+  <link rel="stylesheet" href="/home.css">
+  <link rel="stylesheet" href="/profile.css">
+  <script type="module" src="/profile.js"></script>
 </head>
 
-<body>
+<body class="home-page profile-page">
+  <header class="home-header profile-header">
+    <div class="home-brand">
+      <img class="home-logo" src="/static/sixty-worlds-logo.svg" alt="Sixty Worlds logo">
+    </div>
+    <div class="home-brand-copy">
+      <div class="home-brand-title">My Worlds</div>
+      <div class="home-brand-slogan" id="profileSlogan">Manage and share your 3D space models</div>
+    </div>
+    <div class="profile-actions">
+      <button id="exploreBtn" class="profile-action-btn" type="button">Explore</button>
+      <button id="logoutBtn" class="profile-action-btn" type="button">Log Out</button>
+      <button id="uploadBtn" class="profile-action-btn profile-action-btn-primary" type="button">Share</button>
+    </div>
+  </header>
 
-	<div class="header-container">
-		<h1>Sixty Worlds</h1>
-		<input type="text" id="search-bar" placeholder="Find a world...">
-		<button onclick="window.location.href='/home.html';" class="text-button" ; id="myWorldsButton">My
-			Worlds</button>
-		<button class="upload-button" ; id="uploadBtn">Share Your World (.glb)</button>
-			
-	</div>
+  <section class="home-search-row">
+    <div class="home-search-wrap">
+      <input id="searchInput" class="home-search-input" type="text" placeholder="Search your worlds by title" autocomplete="off">
+      <div id="searchSuggestionsList" class="home-search-suggestions" hidden></div>
+    </div>
+    <div class="home-sort-wrap" id="sortGroup">
+      <span class="home-sort-label">Sort by</span>
+      <button id="sortTime" class="home-sort-toggle" type="button" aria-pressed="false">
+        <span>Time</span>
+      </button>
+      <button id="sortLikes" class="home-sort-toggle" type="button" aria-pressed="false">
+        <span>Likes</span>
+      </button>
+    </div>
+  </section>
 
-	<main>
-		<div class="div" id="model-container">
-			<!-- Model preview units will be dynamically injected here -->
-		</div>
-	</main>
-
-	<div id="sentinel"></div>
+  <main class="home-main">
+    <div id="model-container" class="world-grid"></div>
+    <div id="sentinel" aria-hidden="true"></div>
+    <footer class="home-footer">
+      <img class="home-footer-logo" src="/static/sixty-worlds-logo.svg" alt="Sixty Worlds">
+    </footer>
+  </main>
 
 </body>
 

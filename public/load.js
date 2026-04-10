@@ -1,21 +1,21 @@
 import * as THREE from 'three';
 
-import Stats from 'three/addons/libs/stats.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
-import { OctreeHelper } from 'three/addons/helpers/OctreeHelper.js';
 import { Capsule } from 'three/addons/math/Capsule.js';
-import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
-import { showLoadingGear, hideLoadingGear, showMessage } from './ui.js';
+import { showLoadingGear, showMessage } from './ui.js';
 const BASE_URL = 'https://sixtyworlds.com';
 const clock = new THREE.Clock();
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x88ccee);
-scene.fog = new THREE.Fog(0x88ccee, 0, 50);
+const defaultFog = new THREE.Fog(0x88ccee, 0, 50);
+scene.fog = defaultFog;
 export const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.rotation.order = 'YXZ';
 
 let currentMoveMode = 'fly'
+let collisionEnabled = true;
+let fogEnabled = true;
 
 // Replace the single fillLight1 declaration with three lights
 const lights = {
@@ -78,20 +78,10 @@ function addToContainer() {
 		renderer.setSize(window.innerWidth, window.innerHeight);
 		renderer.setAnimationLoop(animate);
 		container.appendChild(renderer.domElement);
-
-		// Stats setup only if container exists
-		const stats = new Stats();
-		stats.domElement.style.position = 'absolute';
-		stats.domElement.style.top = '0px';
-		container.appendChild(stats.domElement);
 	}
 }
 
 addToContainer();
-
-const stats = new Stats();
-stats.domElement.style.position = 'absolute';
-stats.domElement.style.top = '0px';
 
 const worldOctree = new Octree();
 const playerCollider = new Capsule(new THREE.Vector3(0, 0.35, 0), new THREE.Vector3(0, 1, 0), 0.35);
@@ -115,12 +105,16 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('keyup', (event) => {
 	keyStates[event.code] = false;
 });
-container?.addEventListener('mousedown', () => {
+function enterImmersiveMode() {
+	if (document.pointerLockElement !== document.body) {
+		document.body.requestPointerLock();
+	}
+}
 
-	document.body.requestPointerLock();
-
+container?.addEventListener('mousedown', (event) => {
+	if (event.button !== 0) return;
+	enterImmersiveMode();
 	mouseTime = performance.now();
-
 });
 
 document.addEventListener('keydown', (event) => {
@@ -150,6 +144,10 @@ function onWindowResize() {
 
 }
 function playerCollisions() {
+	if (!collisionEnabled) {
+		playerOnFloor = false;
+		return;
+	}
 
 	const result = worldOctree.capsuleIntersect(playerCollider);
 
@@ -298,6 +296,22 @@ export function toggleLighting() {
 	return currentLightMode;
 }
 
+export function toggleCollision() {
+	collisionEnabled = !collisionEnabled;
+	if (!collisionEnabled) {
+		playerOnFloor = false;
+	}
+	showMessage(`Collision: ${collisionEnabled ? 'On' : 'Off'}`);
+	return collisionEnabled;
+}
+
+export function toggleFog() {
+	fogEnabled = !fogEnabled;
+	scene.fog = fogEnabled ? defaultFog : null;
+	showMessage(`Fog: ${fogEnabled ? 'On' : 'Off'}`);
+	return fogEnabled;
+}
+
 function controls(deltaTime) {
 
 	// gives a bit of air control
@@ -423,8 +437,6 @@ function animate() {
 	}
 
 	renderer.render(scene, camera);
-
-	stats.update();
 
 }
 
@@ -598,16 +610,6 @@ export function loadModel(modelObject, onComplete) {
 					}
 				});
 
-				// Add debugging helper
-				const helper = new OctreeHelper(worldOctree);
-				helper.visible = false;
-				scene.add(helper);
-
-				// GUI Setup
-				const gui = new GUI({ width: 200 });
-				gui.add({ debug: false }, "debug").onChange(function (value) {
-					helper.visible = value;
-				});
 			} catch (error) {
 				// Catch and log minor errors, but do not block completion
 				console.error("Minor error during model processing:", error);

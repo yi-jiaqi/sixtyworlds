@@ -1,1133 +1,1431 @@
-import { updateCameraPosition, getCurrentPosRot } from './load.js';
+import { getCurrentPosRot, toggleCollision, toggleFog, toggleLighting, toggleMoveMode } from './load.js';
 import { uploadWorld } from './upload.js';
-import { fetchUserState, getAuthorNameByUID } from './script.js';
+import { fetchUserState } from './script.js';
 import { getAuthUrl, authFetch } from './auth.js';
+
 let isUploaded = false;
-let visiActive = true; // Global visibility state
+let uiVisibility = true;
 
-/* 
-UI_POSITIONS
-    Positions for different UI elements;
-    Starting status for each UI element;
-    Dynamically appllied.
-*/
-const UI_POSITIONS = {
-    /*
-    1. hidden: Off-screen position
-        If have 'mobile'&'desktop', it is actually not 'hidden' in pointer-lock mode by isMobileDevice();
-        If doesn't have 'mobile'&'desktop', it means it's only in mobile, or only in desktop;
-
-    2. visible: On-screen position
-
-
-    3. when have 'top', it is calculated from the top, vice versa.
-        top: Top position
-        bottom: Bottom position
-        left: Left position
-        right: Right position
-    */
-    config: { hidden: '-500px', visible: '20px', top: '60px' },
-    // config is both in desktop and mobile;
-
-    comment: { hidden: '-500px', visible: '20px', top: '65px' },
-    // comment is both in desktop and mobile;
-
-    shortcuts: { hidden: '-500px', visible: '20px', bottom: '20px' },
-    // shortcuts is ONLY IN DESKTOP;
-
-    exit: {
-        hidden: {
-            mobile: '50%', // Center position for mobile
-            desktop: '-250px' // Off-screen for desktop
-        },
-        visible: '20px',
-        bottom: '20px'
-    },
-    // exit is both in desktop and mobile;
-
-    joystick: {
-        hidden: {
-            mobile: '20%',
-            desktop: '-150px'
-        },
-        visible: {
-            mobile: '50px',
-            desktop: '-150px'
-        },
-        bottom: '10%'
-    },
-    // joystick is ONLY IN MOBILE;
-
-    action: {
-        hidden: {
-            mobile: '20%',
-            desktop: '-150px'
-        },
-        visible: {
-            mobile: '50px',
-            desktop: '-150px'
-        },
-        bottom: '10%',
-    },
-    // action is ONLY IN MOBILE;
-
-    guide: {
-        hidden: '-500px',
-        visible: '50%',
-        top: '50%'
-    },
-    // guide is both in desktop and mobile;
-
-    scene: {
-        hidden: '-500px',
-        visible: '50%',
-        bottom: '10%'
-    }
-    // scene is both in desktop and mobile;
+const uiState = {
+  initialized: false,
+  listenersBound: false,
+  shell: null,
+  leftPanelBody: null,
+  leftPanelFooter: null,
+  rightPanelBody: null,
+  sections: {
+    title: null,
+    navigation: null,
+    tutorial: null,
+    scenes: null
+  },
+  commentsModel: null,
+  sceneSerial: null,
+  attachScene: false,
+  moveMode: 'fly',
+  lightMode: 'normal',
+  collisionEnabled: true,
+  fogEnabled: true,
+  autoHideUI: true,
+  sceneRefreshBound: false,
+  leftExitButton: null,
+  mobileJoystick: null,
+  mobileAction: null
 };
-const uiStyle = document.createElement('style');
-uiStyle.textContent = `
-    .config-ui {
-        left: ${UI_POSITIONS.config.hidden};
-        top: ${UI_POSITIONS.config.top};
+
+function injectPanelStyles() {
+  if (document.getElementById('sw-panel-styles')) return;
+
+  const style = document.createElement('style');
+  style.id = 'sw-panel-styles';
+  style.textContent = `
+    #sw-ui-shell {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: stretch;
+      padding: 20px;
+      box-sizing: border-box;
+      gap: 20px;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
     }
 
-    .comment-ui {
-        right: ${UI_POSITIONS.comment.hidden};
-        top: ${UI_POSITIONS.config.top};
+    #sw-ui-shell.ui-hidden {
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 180ms ease, transform 180ms ease;
     }
 
-    .shortcuts-ui {
-        left: ${UI_POSITIONS.comment.hidden};
-        bottom: ${UI_POSITIONS.shortcuts.bottom};
+    #sw-ui-shell.ui-visible {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 180ms ease, transform 180ms ease;
     }
 
-    .ui-visible.config-ui {
-        left: ${UI_POSITIONS.config.visible};
+    .sw-side-panel {
+      width: min(360px, 32vw);
+      min-width: 280px;
+      max-height: calc(100vh - 40px);
+      background: linear-gradient(180deg, rgba(9, 18, 31, 0.62), rgba(8, 18, 31, 0.52));
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 18px;
+      color: #eef5ff;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.26);
+      backdrop-filter: blur(9px);
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
     }
-    
-    .ui-visible.shortcuts-ui {
-        left: ${UI_POSITIONS.shortcuts.visible};
+
+    .sw-side-panel.right {
+      background: linear-gradient(180deg, rgba(16, 24, 38, 0.62), rgba(12, 18, 30, 0.5));
     }
 
-    .ui-visible.comment-ui {
-        right: ${UI_POSITIONS.comment.visible};
+    .sw-panel-head {
+      padding: 12px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
     }
 
+    .sw-panel-title {
+      font-size: 12px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: rgba(230, 242, 255, 0.86);
+    }
 
+    .sw-panel-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+      min-height: 0;
+      flex: 1;
+    }
 
+    .sw-panel-footer {
+      padding: 10px 14px 12px;
+      border-top: none;
+      background: transparent;
+    }
 
-`;
-document.head.appendChild(uiStyle);
+    .sw-panel-footer:empty {
+      display: none;
+    }
 
-/*
-   ###
-  ####
- ## ##
-    ##
-    ##
-    ##
- #########
-LOADING GEAR
-*/
+    .sw-section {
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+
+    .sw-section.sw-section-plain {
+      border: none;
+      background: transparent;
+      border-radius: 0;
+      flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+
+    .sw-section.sw-section-plain .sw-section-content {
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .sw-section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: rgba(230, 242, 255, 0.95);
+      background: rgba(0, 0, 0, 0.18);
+    }
+
+    .sw-section-title {
+      font-weight: 600;
+    }
+
+    .sw-collapse-btn {
+      border: none;
+      background: transparent;
+      color: rgba(227, 239, 255, 0.58);
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .sw-collapse-btn:hover {
+      color: rgba(227, 239, 255, 0.88);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .sw-section-content {
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .sw-section.collapsed .sw-section-content {
+      display: none;
+    }
+
+    .sw-toggle {
+      position: relative;
+      width: 42px;
+      height: 22px;
+      display: inline-block;
+    }
+
+    .sw-toggle input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .sw-toggle-slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background-color: rgba(160, 174, 196, 0.45);
+      border-radius: 999px;
+      transition: all 0.2s ease;
+    }
+
+    .sw-toggle-slider:before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #ffffff;
+      transition: all 0.2s ease;
+    }
+
+    .sw-toggle input:checked + .sw-toggle-slider {
+      background-color: #4aa9ff;
+    }
+
+    .sw-toggle input:checked + .sw-toggle-slider:before {
+      transform: translateX(20px);
+    }
+
+    .sw-title {
+      font-size: 22px;
+      font-weight: 650;
+      line-height: 1.15;
+      margin: 0;
+    }
+
+    .sw-subline {
+      font-size: 13px;
+      color: rgba(222, 236, 255, 0.85);
+    }
+
+    .sw-meta-grid {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .sw-meta-grid strong {
+      color: #a9d5ff;
+      margin-right: 5px;
+    }
+
+    .sw-nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 13px;
+    }
+
+    .sw-toggle-btn {
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      background: rgba(56, 138, 224, 0.24);
+      color: #eaf5ff;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+    }
+
+    .sw-toggle-btn:hover {
+      background: rgba(74, 169, 255, 0.34);
+    }
+
+    .sw-helper-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: rgba(223, 237, 255, 0.85);
+      display: grid;
+      gap: 4px;
+    }
+
+    .sw-tutorial-image {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .sw-comment-input-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .sw-input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(3, 8, 16, 0.5);
+      color: #eef5ff;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .sw-input:focus {
+      border-color: #61b4ff;
+      box-shadow: 0 0 0 2px rgba(97, 180, 255, 0.2);
+    }
+
+    .sw-button {
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.08);
+      color: #edf6ff;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .sw-button:hover {
+      background: rgba(97, 180, 255, 0.23);
+      border-color: rgba(153, 211, 255, 0.65);
+    }
+
+    .sw-button.primary {
+      background: rgba(64, 153, 235, 0.45);
+    }
+
+    .sw-button.warn {
+      background: rgba(217, 62, 62, 0.45);
+      border-color: rgba(255, 132, 132, 0.55);
+    }
+
+    .sw-button-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sw-empty {
+      font-size: 12px;
+      color: rgba(208, 227, 248, 0.85);
+      padding: 8px 0;
+    }
+
+    .sw-scenes-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 0 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .sw-origin-card,
+    .sw-scene-row {
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 8px 10px;
+      display: grid;
+      gap: 6px;
+    }
+
+    .sw-scene-row {
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .sw-scene-text {
+      min-width: 0;
+    }
+
+    .sw-scene-meta {
+      font-size: 11px;
+      color: rgba(206, 229, 255, 0.82);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .sw-scene-content {
+      font-size: 13px;
+      line-height: 1.35;
+      color: rgba(236, 245, 255, 0.95);
+      word-break: break-word;
+    }
+
+    .sw-scene-side {
+      display: grid;
+      gap: 4px;
+      justify-items: end;
+    }
+
+    .sw-scene-teleport {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      text-align: left;
+      font-size: 12px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(162, 212, 255, 0.45);
+      background: rgba(84, 163, 240, 0.2);
+      color: rgba(232, 246, 255, 0.96);
+      cursor: pointer;
+      white-space: nowrap;
+      width: fit-content;
+      max-width: 168px;
+    }
+
+    .sw-scene-teleport:hover {
+      background: rgba(84, 163, 240, 0.32);
+    }
+
+    .sw-scene-glyph {
+      position: relative;
+      width: 12px;
+      height: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+    }
+
+    .sw-scene-glyph::before,
+    .sw-scene-glyph::after {
+      content: "";
+      position: absolute;
+      background: rgba(220, 240, 255, 0.95);
+      border-radius: 999px;
+    }
+
+    .sw-scene-glyph::before {
+      width: 10px;
+      height: 1.5px;
+      left: 1px;
+      top: 5.25px;
+    }
+
+    .sw-scene-glyph::after {
+      width: 1.5px;
+      height: 10px;
+      left: 5.25px;
+      top: 1px;
+    }
+
+    .sw-scene-glyph-dot {
+      width: 3px;
+      height: 3px;
+      border-radius: 999px;
+      background: rgba(235, 247, 255, 1);
+      position: relative;
+      z-index: 1;
+    }
+
+    .sw-scene-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sw-scene-no-coord {
+      font-size: 11px;
+      color: rgba(203, 220, 240, 0.62);
+    }
+
+    .sw-exit-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
+
+    .sw-scenes-content {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1;
+    }
+
+    .sw-comment-compose {
+      display: grid;
+      gap: 8px;
+      margin-top: 0;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .sw-comment-spacer {
+      flex: 1 1 auto;
+      min-height: 8px;
+    }
+
+    .sw-comment-attach {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 8px;
+      font-size: 12px;
+      color: rgba(226, 240, 255, 0.85);
+    }
+
+    .sw-toggle.sw-mini-toggle {
+      width: 34px;
+      height: 18px;
+    }
+
+    .sw-toggle.sw-mini-toggle .sw-toggle-slider:before {
+      width: 14px;
+      height: 14px;
+      left: 2px;
+      top: 2px;
+    }
+
+    .sw-toggle.sw-mini-toggle input:checked + .sw-toggle-slider:before {
+      transform: translateX(16px);
+    }
+
+    .sw-left-exit {
+      display: flex;
+      justify-content: flex-start;
+    }
+
+    @media (max-width: 980px) {
+      #sw-ui-shell {
+        gap: 10px;
+        padding: 10px;
+      }
+
+      .sw-side-panel {
+        width: min(360px, 46vw);
+        min-width: 220px;
+        border-radius: 12px;
+      }
+    }
+
+    @media (max-width: 760px) {
+      #sw-ui-shell {
+        display: none;
+      }
+    }
+  `;
+
+  document.head.appendChild(style);
+}
+
+function stopPanelPropagation(element) {
+  element.addEventListener('mousedown', (e) => e.stopPropagation());
+  element.addEventListener('click', (e) => e.stopPropagation());
+}
+
+function setUIVisible(visible) {
+  uiVisibility = visible;
+  if (!uiState.shell) return;
+  uiState.shell.classList.toggle('ui-visible', visible);
+  uiState.shell.classList.toggle('ui-hidden', !visible);
+}
+
+function exitImmersiveMode() {
+  if (document.pointerLockElement) {
+    document.exitPointerLock();
+  }
+  setUIVisible(true);
+}
+
+function bindGlobalUiListeners() {
+  if (uiState.listenersBound) return;
+  uiState.listenersBound = true;
+
+  document.addEventListener('pointerlockchange', () => {
+    const isLocked = document.pointerLockElement !== null;
+    if (!uiState.autoHideUI) {
+      setUIVisible(true);
+      return;
+    }
+    setUIVisible(!isLocked);
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      exitImmersiveMode();
+    }
+  });
+}
+
+function createPanel(side, title) {
+  const panel = document.createElement('aside');
+  panel.className = `sw-side-panel ${side}`;
+
+  const header = document.createElement('div');
+  header.className = 'sw-panel-head';
+  header.innerHTML = `<div class="sw-panel-title">${title}</div>`;
+
+  const body = document.createElement('div');
+  body.className = 'sw-panel-body';
+
+  const footer = document.createElement('div');
+  footer.className = 'sw-panel-footer';
+
+  panel.appendChild(header);
+  panel.appendChild(body);
+  panel.appendChild(footer);
+  stopPanelPropagation(panel);
+
+  return { panel, body, footer };
+}
+
+function ensureShell() {
+  injectPanelStyles();
+  bindGlobalUiListeners();
+
+  if (uiState.initialized && uiState.shell?.isConnected) {
+    return;
+  }
+
+  const container = document.getElementById('container') || document.body;
+
+  const shell = document.createElement('div');
+  shell.id = 'sw-ui-shell';
+  shell.className = 'ui-visible';
+
+  const left = createPanel('left', 'Explore');
+  const right = createPanel('right', 'Scenes');
+
+  shell.appendChild(left.panel);
+  shell.appendChild(right.panel);
+  container.appendChild(shell);
+
+  uiState.shell = shell;
+  uiState.leftPanelBody = left.body;
+  uiState.leftPanelFooter = left.footer;
+  uiState.rightPanelBody = right.body;
+  uiState.initialized = true;
+  setUIVisible(!document.pointerLockElement);
+}
+
+function createToggleControl(initial, onChange) {
+  const wrapper = document.createElement('label');
+  wrapper.className = 'sw-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = initial;
+  const slider = document.createElement('span');
+  slider.className = 'sw-toggle-slider';
+  wrapper.appendChild(input);
+  wrapper.appendChild(slider);
+  input.addEventListener('change', () => onChange(input.checked));
+  return wrapper;
+}
+
+function createMiniToggleControl(initial, onChange) {
+  const wrapper = document.createElement('label');
+  wrapper.className = 'sw-toggle sw-mini-toggle';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = initial;
+  const slider = document.createElement('span');
+  slider.className = 'sw-toggle-slider';
+  wrapper.appendChild(input);
+  wrapper.appendChild(slider);
+  input.addEventListener('change', () => onChange(input.checked));
+  return { wrapper, input };
+}
+
+function ensureSection(key, side, title, mode = 'toggle', defaultOpen = true) {
+  ensureShell();
+  const existing = uiState.sections[key];
+  if (existing && existing.el.isConnected) return existing;
+
+  const host = side === 'left' ? uiState.leftPanelBody : uiState.rightPanelBody;
+  const section = document.createElement('section');
+  section.className = 'sw-section';
+
+  if (mode === 'plain') {
+    section.classList.add('sw-section-plain');
+  } else {
+    const header = document.createElement('div');
+    header.className = 'sw-section-header';
+
+    const titleEl = document.createElement('span');
+    titleEl.className = 'sw-section-title';
+    titleEl.textContent = title;
+    header.appendChild(titleEl);
+
+    if (mode === 'toggle') {
+      const collapseBtn = document.createElement('button');
+      collapseBtn.type = 'button';
+      collapseBtn.className = 'sw-collapse-btn';
+      collapseBtn.textContent = defaultOpen ? '▾' : '▸';
+      collapseBtn.addEventListener('click', () => {
+        const collapsed = !section.classList.contains('collapsed');
+        section.classList.toggle('collapsed', collapsed);
+        collapseBtn.textContent = collapsed ? '▸' : '▾';
+      });
+      header.appendChild(collapseBtn);
+      section.classList.toggle('collapsed', !defaultOpen);
+    }
+
+    section.appendChild(header);
+  }
+
+  const content = document.createElement('div');
+  content.className = 'sw-section-content';
+
+  section.appendChild(content);
+  host.appendChild(section);
+
+  const ref = { el: section, content };
+  uiState.sections[key] = ref;
+  return ref;
+}
+
+function ensureLeftExitButton() {
+  ensureShell();
+  if (!uiState.leftPanelFooter) return null;
+  if (uiState.leftExitButton?.isConnected) return uiState.leftExitButton;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'sw-left-exit';
+
+  const button = document.createElement('button');
+  button.className = 'sw-button warn';
+  button.textContent = 'Exit';
+  button.addEventListener('click', () => {
+    window.location.href = '/';
+  });
+
+  wrap.appendChild(button);
+  uiState.leftPanelFooter.innerHTML = '';
+  uiState.leftPanelFooter.appendChild(wrap);
+  uiState.leftExitButton = button;
+  return button;
+}
+
+function replaceSectionContent(sectionRef, nodes) {
+  sectionRef.content.innerHTML = '';
+  if (!nodes) return;
+  if (Array.isArray(nodes)) {
+    nodes.forEach((node) => {
+      if (typeof node === 'string') {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = node;
+        sectionRef.content.appendChild(wrapper);
+      } else {
+        sectionRef.content.appendChild(node);
+      }
+    });
+    return;
+  }
+  if (typeof nodes === 'string') {
+    sectionRef.content.innerHTML = nodes;
+    return;
+  }
+  sectionRef.content.appendChild(nodes);
+}
+
 export function showLoadingGear() {
-    const gear = document.createElement('div');
-    gear.id = 'loadingGear';
-    gear.style.width = '50px';
-    gear.style.height = '50px';
-    gear.style.border = '5px solid #ccc';
-    gear.style.borderTop = '5px solid #333';
-    gear.style.borderRadius = '50%';
-    gear.style.animation = 'spin 1s linear infinite';
-    gear.style.position = 'fixed';
-    gear.style.top = '50%';
-    gear.style.left = '50%';
-    gear.style.transform = 'translate(-50%, -50%)';
+  const existing = document.getElementById('loadingGear');
+  if (existing) return;
 
-    // Progress Text
-    const progressText = document.createElement('div');
-    progressText.id = 'loadingProgress';
-    progressText.style.position = 'absolute';
-    progressText.style.top = '60px';
-    progressText.style.left = '50%';
-    progressText.style.transform = 'translateX(-50%)';
-    progressText.style.color = '#333';
-    progressText.style.fontSize = '14px';
-    progressText.style.fontWeight = 'bold';
-    progressText.innerText = '0%';
+  const gear = document.createElement('div');
+  gear.id = 'loadingGear';
+  gear.style.width = '50px';
+  gear.style.height = '50px';
+  gear.style.border = '5px solid #ccc';
+  gear.style.borderTop = '5px solid #333';
+  gear.style.borderRadius = '50%';
+  gear.style.animation = 'spin 1s linear infinite';
+  gear.style.position = 'fixed';
+  gear.style.top = '50%';
+  gear.style.left = '50%';
+  gear.style.transform = 'translate(-50%, -50%)';
+  gear.style.zIndex = '120';
 
-    // Append gear and progress text
-    document.body.appendChild(gear);
-    document.body.appendChild(progressText);
+  const progressText = document.createElement('div');
+  progressText.id = 'loadingProgress';
+  progressText.style.position = 'fixed';
+  progressText.style.top = 'calc(50% + 60px)';
+  progressText.style.left = '50%';
+  progressText.style.transform = 'translateX(-50%)';
+  progressText.style.color = '#f0f6ff';
+  progressText.style.fontSize = '14px';
+  progressText.style.fontWeight = '700';
+  progressText.style.zIndex = '120';
+  progressText.textContent = '0%';
+
+  document.body.appendChild(gear);
+  document.body.appendChild(progressText);
 }
+
 export function hideLoadingGear() {
-    console.log("Trying to hide loading gear");
-    const gear = document.getElementById('loadingGear');
-    const progressText = document.getElementById('loadingProgress');
-    const hint = document.getElementById('pointer-hint');
+  const gear = document.getElementById('loadingGear');
+  const progressText = document.getElementById('loadingProgress');
+  const hint = document.getElementById('pointer-hint');
 
-    if (gear) document.body.removeChild(gear);
-    if (progressText) document.body.removeChild(progressText);
-
-    // Show the pointer hint after loading gear is hidden
-    if (hint) hint.classList.add('visible');
+  if (gear) gear.remove();
+  if (progressText) progressText.remove();
+  if (hint) hint.classList.add('visible');
 }
+
 export function updateLoadingGear(progression) {
-    const progressText = document.getElementById('loadingProgress');
-    if (progressText) {
-        // Ensure progression is between 0 and 100 and round to integer
-        const displayProgress = Math.round(Math.min(Math.max(progression, 0), 100));
-        progressText.innerText = `${displayProgress}%`;
-    }
+  const progressText = document.getElementById('loadingProgress');
+  if (!progressText) return;
+  const displayProgress = Math.round(Math.min(Math.max(progression, 0), 100));
+  progressText.textContent = `${displayProgress}%`;
 }
 
-
-/*
-ALL UI ELEMENTS:
-    ConfigUI - title
-    CommentUI
-    ShortcutsUI
-    ExitUI - show
-    JoystickUI
-    ActionUI - jump
-    GuideUI (TBD)
-    ScenesUI (TBD)
-*/
-
-
-
-/* 
-   #####
-  ##   ##
-       ##
-      ##
-    ##
-   ##
-  #########
-ConfigUI 
-    Title, Author, Keywords;
-    Hidden in mobile;
-    Editable in edit mode;
-*/
-export function createConfigUI(model_Object, editMode = false, author_UID = "", blobUrl = "") {
-
-    // Parse keywords string into an array
-    let keywordsArray = [];
-    if (!editMode) {
-        try {
-            keywordsArray = JSON.parse(model_Object.keywords.replace(/'/g, '"'));
-        } catch (error) {
-            console.error("Failed to parse keywords:", error);
-            keywordsArray = ["Invalid format"];
-        }
-    }
-    const keywordsString = keywordsArray.join(", ");
-
-    const configUI = document.createElement("div");
-    configUI.className = "floating-ui config-ui ui-visible";
-
-    // Add event listeners to prevent canvas from capturing UI events
-    configUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    configUI.addEventListener('click', (e) => e.stopPropagation());
-
-    // Add pointer lock event listeners
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        configUI.classList.toggle('ui-visible', !isLocked);
-    });
-
-    if (editMode) {
-        configUI.innerHTML = `
-            <h3  style="margin: 0">Edit Model Details</h3>
-            <div class="config-details">
-                <div class="form-group">
-                    <label for="model-name"><strong>Model Name:</strong></label>
-                    <input type="text" id="model-name" placeholder="${model_Object.model_name.replace(/\.[^/.]+$/, '')}" class="input-field" />
-                </div>
-                <div class="form-group">
-                    <label for="author-name"><strong>Author:</strong></label>
-                    <input type="text" id="author-name" placeholder="${model_Object.author_name}" class="input-field" />
-                </div>
-                <div class="form-group">
-                    <label for="keywords"><strong>Keywords:</strong></label>
-                    <input type="text" id="keywords" placeholder="Original,Creative" class="input-field" />
-                </div>
-            </div>
-            <div class="button-group">
-                <button class="main-button" id="upload">Upload</button>
-                <button class="cancel-button" id="cancel">Cancel</button>
-            </div>
-        `;
-    } else {
-        configUI.innerHTML = `
-            <h2  style="margin: 0">${model_Object.model_name || "Untitled"}</h2>
-            <div class="config-details">
-                <p><strong>Author:</strong> <span class="config-value">${model_Object.author_name || "Anonymous"}</span></p>
-                <p><strong>Upload Date:</strong> <span class="config-value">${model_Object.upload_date || "yyyy.mm.dd"}</span></p>
-                <p><strong>Keywords:</strong> <span class="config-value">${keywordsString}</span></p>
-                <p><strong>Likes:</strong> <span class="config-value">${model_Object.likes || 0}</span></p>
-            </div>
-        `;
-    }
-
-    const container = document.getElementById("container");
-    container.appendChild(configUI);
-
-    if (editMode) {
-        console.log("Edit Mode, adding upload")
-        const uploadButton = document.getElementById("upload");
-
-
-        uploadButton.addEventListener("click", () => {
-            if (isUploaded) {
-                console.log("Model already uploaded");
-                uploadButton.textContent = 'Uploaded!';
-                return;
-            }
-
-            const modelNameInput = document.getElementById("model-name");
-            const authorNameInput = document.getElementById("author-name");
-            const keywordsInput = document.getElementById("keywords");
-
-            const formData = {
-                modelName: modelNameInput.value || modelNameInput.placeholder || "Untitled",
-                authorName: authorNameInput.value || authorNameInput.placeholder || "Anonymous",
-                keywords: keywordsInput.value || keywordsInput.placeholder || "none"
-            };
-            // console.log("formData", formData);
-
-            isUploaded = true;  // Set before upload to prevent race conditions
-            uploadButton.disabled = true;  // Visual feedback
-            uploadButton.textContent = 'Uploading...';
-
-            uploadWorld(author_UID, formData, blobUrl)
-                .then(() => {
-                    uploadButton.textContent = 'Uploaded!';
-                })
-                .catch((error) => {
-                    console.error('Upload failed:', error);
-                    isUploaded = false;  // Reset flag on failure
-                    uploadButton.disabled = false;
-                    uploadButton.textContent = 'Upload Failed';
-                });
-
-            uploadButton.textContent = 'Uploaded!';
-            uploadButton.disabled = true;
-        });
-    }
-
-
+export function isMobileDevice() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+    || (navigator.maxTouchPoints && navigator.maxTouchPoints > 2);
 }
 
+export function createConfigUI(modelObject, editMode = false, authorUID = '', blobUrl = '') {
+  const titleSection = ensureSection('title', 'left', 'About', 'toggle', true);
 
+  if (modelObject?.serial !== undefined && modelObject?.serial !== null) {
+    uiState.sceneSerial = String(modelObject.serial);
+  }
 
-/* 
-   #####
-  ##   ##
-       ##
-    ####
-       ##
-  ##   ##
-   #####
-UI Updates for home.html
-*/
-export function updateMyWorldsButton(isAuthenticated, userInfo) {
-    const myWorldsButton = document.getElementById('myWorldsButton');
-
-    if (isAuthenticated) {
-        myWorldsButton.textContent = userInfo.nickname || 'My Worlds';
-        myWorldsButton.href = '/profile';
-    } else {
-        myWorldsButton.textContent = 'Sign In / Sign Up';
-        myWorldsButton.href = getAuthUrl();
-    }
-}
-
-export const dynamicMargin = () => {
-    const viewportHeight = window.innerHeight;
-    return viewportHeight / -5 // Adjust for smaller screens
-};
-
-/* 
-     ##
-    ###
-   # ##
-  #  ##
- #######
-     ##
-     ##
-CommentUI
-    Comments, Likes[TBD], and Share[TBD];
-    Hidden in mobile;
-*/
-export function createCommentUI(model_Object) {
-    const commentUI = document.createElement("div");
-    commentUI.className = "floating-ui comment-ui ui-visible";
-
-    commentUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    commentUI.addEventListener('click', (e) => e.stopPropagation());
-    let attachScene = false;
-    // Initial HTML structure
-    commentUI.innerHTML = `
-    <h4 style="margin: 0 0 10px 0;">Comments</h4>
-    <div class="comments" style="gap:12px">
-        <!-- Comments will be dynamically added here -->
-    </div>
-    <div class="comment-input" style="display: flex; align-items: center; gap: 8px;">
-        <input type="text" id="comment-box" placeholder="Add a comment..." class="comment-box" style="flex-grow: 1;" />
-        
-        <div style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-            <label class="scene-attach-toggle" style="display: flex; align-items: center;">
-                <input type="checkbox" id="attach-scene-toggle" ${attachScene ? 'checked' : ''}>
-                <span class="slider round"></span>
-            </label>
-            <span style="font-size: 0.8em; color: #666;">Attach Scene</span>
-        </div>
-        
-        <button class="minor-btn" id="send-comment">Send</button>
-    </div>
-`;
-
-    // Add function to load and show comments
-    async function loadComments() {
-        try {
-            const response = await fetch(`/api/comments?serial=${model_Object.serial}`);
-            console.log("Response: ", response);
-            if (!response.ok) throw new Error('Failed to fetch comments');
-
-            const comments = await response.json();
-            const commentsContainer = commentUI.querySelector('.comments');
-            const inputBox = commentsContainer.querySelector('.comment-input');
-
-            // Clear existing comments
-            commentsContainer.innerHTML = '';
-
-            // Add comments in reverse chronological order
-            comments.forEach(comment => {
-                const commentElement = document.createElement('div');
-
-                commentElement.className = 'comment-item';
-                commentElement.innerHTML = `
-                    <span class="comment-name">${comment.username}:</span>
-                    <span class="comment-content">${comment.content}</span>
-                    <div class="comment-meta">
-                        <span class="comment-date">${new Date(comment.createdAt).toLocaleString()}</span>
-                    </div>
-                `;
-                commentsContainer.appendChild(commentElement);
-            });
-
-            // Re-add the input box at the bottom
-            commentsContainer.appendChild(inputBox);
-        } catch (error) {
-            console.error('Error loading comments:', error);
-            showMessage('Failed to load comments');
-        }
-    }
-
-    function makeCommentWrapper() {
-        const commentBox = commentUI.querySelector('#comment-box');
-        const sendButton = commentUI.querySelector('#send-comment');
-        // Add event listeners to prevent control triggers
-        commentBox.addEventListener('keydown', (e) => {
-            e.stopPropagation(); // Prevent keydown from reaching the document
-        });
-
-        commentBox.addEventListener('keyup', (e) => {
-            e.stopPropagation(); // Prevent keyup from reaching the document
-        });
-
-        // Exit pointer lock when focusing on comment box
-        commentBox.addEventListener('focus', () => {
-            if (document.pointerLockElement) {
-                document.exitPointerLock();
-            }
-        });
-
-        sendButton.addEventListener('click', async () => {
-            const commentText = commentBox.value.trim();
-            if (!commentText) return;
-
-            // Get the checkbox state
-            const attachSceneCheckbox = commentUI.querySelector('#attach-scene-toggle');
-            const attachScene = attachSceneCheckbox.checked;
-
-            try {
-                // Check authentication first
-                const { isAuthenticated, userInfo } = await fetchUserState();
-
-                if (!isAuthenticated) {
-                    showMessage('Please sign in to comment');
-                    return;
-                }
-
-                const positionArray = getCurrentPosRot();
-
-                const response = await authFetch('/api/comments', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
-                        serial: model_Object.serial,
-                        content: commentText,
-                        positionArray: JSON.stringify(positionArray),
-                        attachScene: attachScene, // Add this line
-                        parentId: null,
-                        userId: userInfo.sub,
-                        userName: userInfo.nickname || 'Anonymous'
-                    })
-                });
-
-                if (response.ok) {
-                    commentBox.value = '';
-                    await loadComments();
-                    showMessage('Comment posted successfully');
-                } else {
-                    const error = await response.json();
-                    throw new Error(error.message || 'Failed to post comment');
-                }
-            } catch (error) {
-                console.error('Error posting comment:', error);
-                showMessage(error.message);
-            }
-        });
-    }
-
-    // Initialize comment functionality
-    makeCommentWrapper();
-    loadComments(); // Load initial comments
-
-    const container = document.getElementById("container");
-    container.appendChild(commentUI);
-
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        commentUI.classList.toggle('ui-visible', !isLocked);
-    });
-
-    return commentUI;
-}
-
-
-/* 
-
-  #######
-  ##
-  ##
-  ######
-       ##
-  ##   ##
-   #####
-ShortcutsUI (sometimes "ShortcutUI")
-*/
-export function createShortcutsUI() {
-    const shortcutsUI = document.createElement('div');
-    shortcutsUI.className = 'floating-ui shortcuts-ui ui-visible';
-
-
-    shortcutsUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    shortcutsUI.addEventListener('click', (e) => e.stopPropagation());
-
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        shortcutsUI.classList.toggle('ui-visible', !isLocked);
-    });
-
-    shortcutsUI.innerHTML = `
-        <h4>Navigation</h4>
-        <div class="shortcuts-list">
-            <div class="shortcut-item">
-                <div class="shortcut-info">
-                    <svg class="shortcut-icon" viewBox="0 0 24 24">
-                        <path d="M12 16l-6-6h12l-6 6z"/>
-                    </svg>
-                    <span>Walk/Fly Mode</span>
-                </div>
-                <span class="shortcut-key">F</span>
-            </div>
-            <div class="shortcut-item">
-                <div class="shortcut-info">
-                    <svg class="shortcut-icon" viewBox="0 0 24 24">
-                        <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/>
-                    </svg>
-                    <span>Day/Night Toggle</span>
-                </div>
-                <span class="shortcut-key">N</span>
-            </div>
-                        <div class="shortcut-item">
-                <div class="shortcut-info">
-                    <svg class="shortcut-icon" viewBox="0 0 24 24">
-                        <path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/>
-                    </svg>
-                    <span>Save the Scene</span>
-                </div>
-                <span class="shortcut-key">P</span>
-            </div>
-            <div class="shortcut-item">
-                <div class="shortcut-info">
-                    <svg class="shortcut-icon" viewBox="0 0 24 24">
-                        <path d="M13 6v12l-6-6 6-6zm6 0v12l-6-6 6-6z"/>
-                    </svg>
-                    <span>View Control</span>
-                </div>
-                <span class="shortcut-key">Mouse</span>
-            </div>
-            <div class="shortcut-item">
-                <div class="shortcut-info">
-                    <span>Exit Control Mode</span>
-                </div>
-                <span class="shortcut-key">ESC</span>
-            </div>
-        </div>
+  if (editMode) {
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = `
+      <h3 class="sw-title" style="font-size:20px;">Edit Model Details</h3>
+      <input class="sw-input" id="sw-model-name" placeholder="${(modelObject.model_name || 'Untitled').replace(/\.[^/.]+$/, '')}" />
+      <input class="sw-input" id="sw-author-name" placeholder="${modelObject.author_name || 'Anonymous'}" />
+      <input class="sw-input" id="sw-keywords" placeholder="Original,Creative" />
+      <div class="sw-button-group">
+        <button class="sw-button primary" id="sw-upload">Upload</button>
+        <button class="sw-button" id="sw-cancel">Cancel</button>
+      </div>
     `;
 
-    // Get container and append shortcutsUI
-    const container = document.getElementById('container');
-    container.appendChild(shortcutsUI);
+    replaceSectionContent(titleSection, wrapper);
 
-    // Toggle visibility based on pointer lock
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        shortcutsUI.classList.toggle('ui-visible', !isLocked);
+    const uploadButton = wrapper.querySelector('#sw-upload');
+    const cancelButton = wrapper.querySelector('#sw-cancel');
+
+    cancelButton.addEventListener('click', () => {
+      window.location.href = '/';
     });
-    // Set initial button text
-    // flyWalkButton.textContent = 'Walk'; // Initial state is WALK
-    // dayNightButton.textContent = 'Normal'; // Initial state is STANDARD
 
-    return shortcutsUI;
+    uploadButton.addEventListener('click', () => {
+      if (isUploaded) {
+        uploadButton.textContent = 'Uploaded!';
+        return;
+      }
+
+      const modelNameInput = wrapper.querySelector('#sw-model-name');
+      const authorNameInput = wrapper.querySelector('#sw-author-name');
+      const keywordsInput = wrapper.querySelector('#sw-keywords');
+
+      const formData = {
+        modelName: modelNameInput.value || modelNameInput.placeholder || 'Untitled',
+        authorName: authorNameInput.value || authorNameInput.placeholder || 'Anonymous',
+        keywords: keywordsInput.value || keywordsInput.placeholder || 'none'
+      };
+
+      isUploaded = true;
+      uploadButton.disabled = true;
+      uploadButton.textContent = 'Uploading...';
+
+      uploadWorld(authorUID, formData, blobUrl)
+        .then(() => {
+          uploadButton.textContent = 'Uploaded!';
+        })
+        .catch((error) => {
+          console.error('Upload failed:', error);
+          isUploaded = false;
+          uploadButton.disabled = false;
+          uploadButton.textContent = 'Upload Failed';
+        });
+    });
+
+    return titleSection.el;
+  }
+
+  let keywords = '';
+  try {
+    keywords = Array.isArray(modelObject.keywords)
+      ? modelObject.keywords.join(', ')
+      : JSON.parse(String(modelObject.keywords || '[]').replace(/'/g, '"')).join(', ');
+  } catch {
+    keywords = String(modelObject.keywords || '');
+  }
+
+  const wrapper = document.createElement('div');
+  wrapper.innerHTML = `
+    <h2 class="sw-title">${modelObject.model_name || 'Untitled'}</h2>
+    <div class="sw-subline">Explore spatial stories in first person.</div>
+    <div class="sw-meta-grid">
+      <div><strong>Author</strong>${modelObject.author_name || 'Anonymous'}</div>
+      <div><strong>Upload</strong>${modelObject.upload_date || 'yyyy.mm.dd'}</div>
+      <div><strong>Keywords</strong>${keywords || 'none'}</div>
+      <div><strong>Likes</strong>${modelObject.likes || 0}</div>
+      ${modelObject.serial !== undefined ? `<div><strong>No.</strong>${modelObject.serial}</div>` : ''}
+    </div>
+  `;
+  replaceSectionContent(titleSection, wrapper);
+
+  return titleSection.el;
 }
 
-/*
-   #####
-  ##
-  ##
-  ######
-  ##   ##
-  ##   ##
-   #####
-Show temp messages at the bottom-right side;
-Helper functions
-*/
+export function updateMyWorldsButton(isAuthenticated, userInfo) {
+  const myWorldsButton = document.getElementById('myWorldsButton');
+  if (!myWorldsButton) return;
+
+  if (isAuthenticated) {
+    myWorldsButton.textContent = userInfo.nickname || 'My Worlds';
+    myWorldsButton.href = '/profile';
+  } else {
+    myWorldsButton.textContent = 'Sign In / Sign Up';
+    myWorldsButton.href = getAuthUrl();
+  }
+}
+
+export const dynamicMargin = () => window.innerHeight / -5;
+
+export function createShortcutsUI() {
+  const navSection = ensureSection('navigation', 'left', 'Navigation', 'toggle', true);
+
+  const modeStatus = document.createElement('div');
+  modeStatus.className = 'sw-nav-row';
+  modeStatus.innerHTML = `<span>Move Mode</span><button class="sw-toggle-btn" id="sw-move-mode">${uiState.moveMode.toUpperCase()}</button>`;
+
+  const lightStatus = document.createElement('div');
+  lightStatus.className = 'sw-nav-row';
+  lightStatus.innerHTML = `<span>Lighting</span><button class="sw-toggle-btn" id="sw-light-mode">${uiState.lightMode.toUpperCase()}</button>`;
+
+  const collisionStatus = document.createElement('div');
+  collisionStatus.className = 'sw-nav-row';
+  collisionStatus.innerHTML = `<span>Collision</span><button class="sw-toggle-btn" id="sw-collision">${uiState.collisionEnabled ? 'ON' : 'OFF'}</button>`;
+
+  const fogStatus = document.createElement('div');
+  fogStatus.className = 'sw-nav-row';
+  fogStatus.innerHTML = `<span>Fog</span><button class="sw-toggle-btn" id="sw-fog">${uiState.fogEnabled ? 'ON' : 'OFF'}</button>`;
+
+  const autoHideRow = document.createElement('div');
+  autoHideRow.className = 'sw-nav-row';
+  autoHideRow.innerHTML = `<span>Hide UI on Canvas Click</span>`;
+  autoHideRow.appendChild(createToggleControl(uiState.autoHideUI, (checked) => {
+    uiState.autoHideUI = checked;
+    if (!checked) {
+      setUIVisible(true);
+    } else {
+      setUIVisible(!document.pointerLockElement);
+    }
+  }));
+
+  const helper = document.createElement('ul');
+  helper.className = 'sw-helper-list';
+  helper.innerHTML = `
+    <li><code>W A S D</code> move, <code>Mouse</code> look</li>
+    <li><code>Space</code> jump, <code>Q / E</code> forward-back in space mode</li>
+    <li><code>ESC</code> exits pointer lock and shows panels</li>
+  `;
+
+  replaceSectionContent(navSection, [modeStatus, lightStatus, collisionStatus, fogStatus, autoHideRow, helper]);
+
+  modeStatus.querySelector('#sw-move-mode').addEventListener('click', () => {
+    const next = toggleMoveMode();
+    uiState.moveMode = String(next || uiState.moveMode).toLowerCase();
+    modeStatus.querySelector('#sw-move-mode').textContent = uiState.moveMode.toUpperCase();
+  });
+
+  lightStatus.querySelector('#sw-light-mode').addEventListener('click', () => {
+    const next = toggleLighting();
+    uiState.lightMode = String(next || uiState.lightMode).toLowerCase();
+    lightStatus.querySelector('#sw-light-mode').textContent = uiState.lightMode.toUpperCase();
+  });
+
+  collisionStatus.querySelector('#sw-collision').addEventListener('click', () => {
+    const enabled = toggleCollision();
+    uiState.collisionEnabled = Boolean(enabled);
+    collisionStatus.querySelector('#sw-collision').textContent = uiState.collisionEnabled ? 'ON' : 'OFF';
+  });
+
+  fogStatus.querySelector('#sw-fog').addEventListener('click', () => {
+    const enabled = toggleFog();
+    uiState.fogEnabled = Boolean(enabled);
+    fogStatus.querySelector('#sw-fog').textContent = uiState.fogEnabled ? 'ON' : 'OFF';
+  });
+
+  return navSection.el;
+}
+
 export function showMessage(text) {
-    const container = document.querySelector('.notification-container');
-    const hint = document.createElement('div');
-    hint.className = 'pointer-hint';
-    hint.textContent = text;
-    container.appendChild(hint);
+  const container = document.querySelector('.notification-container') || document.body;
+  const hint = document.createElement('div');
+  hint.className = 'pointer-hint';
+  hint.textContent = text;
+  container.appendChild(hint);
 
-    // Show message
-    setTimeout(() => hint.classList.add('visible'), 10);
-
-    // Remove message after 3 seconds
-    setTimeout(() => {
-        hint.classList.remove('visible');
-        setTimeout(() => hint.remove(), 300); // Wait for fade out animation
-    }, 3060);
+  setTimeout(() => hint.classList.add('visible'), 10);
+  setTimeout(() => {
+    hint.classList.remove('visible');
+    setTimeout(() => hint.remove(), 300);
+  }, 3060);
 }
-
 
 export function checkUIExistence() {
-    // Update selectors to match multiple classes
-    const configUI = document.querySelector('.floating-ui.config-ui');
-    const commentUI = document.querySelector('.floating-ui.comment-ui');
-    const shortcutsUI = document.querySelector('.floating-ui.shortcuts-ui');
+  ensureShell();
+  console.group('UI Elements Status:');
+  console.log('Left Panel:', uiState.leftPanelBody ? '✅ Present' : '❌ Missing');
+  console.log('Right Panel:', uiState.rightPanelBody ? '✅ Present' : '❌ Missing');
+  console.log('Sections:', Object.keys(uiState.sections).filter((key) => uiState.sections[key]).join(', '));
+  console.groupEnd();
+}
 
-    console.group('UI Elements Status:');
-    console.log('Config UI:', configUI ? '✅ Present' : '❌ Missing', configUI);
-    console.log('Comment UI:', commentUI ? '✅ Present' : '❌ Missing', commentUI);
-    console.log('Shortcuts UI:', shortcutsUI ? '✅ Present' : '❌ Missing', shortcutsUI);
+function parseNumericArray(input, fallback = []) {
+  if (Array.isArray(input)) {
+    return input.map((v) => Number(v)).filter((v) => Number.isFinite(v));
+  }
 
-    if (configUI && commentUI && shortcutsUI) {
-        console.log('All UIs positioned correctly');
-        // Check for overlaps
-        const configRect = configUI.getBoundingClientRect();
-        const commentRect = commentUI.getBoundingClientRect();
-        const shortcutsRect = shortcutsUI.getBoundingClientRect();
+  if (typeof input !== 'string' || !input.trim()) {
+    return [...fallback];
+  }
 
-        // Log positions for debugging
-        console.log('Config UI position:', {
-            top: configRect.top,
-            right: configRect.right
-        });
-        console.log('Comment UI position:', {
-            bottom: commentRect.bottom,
-            left: commentRect.left
-        });
-        console.log('Shortcuts UI position:', {
-            bottom: shortcutsRect.bottom,
-            left: shortcutsRect.left
-        });
+  try {
+    let parsed = JSON.parse(input);
+    if (typeof parsed === 'string') {
+      parsed = JSON.parse(parsed);
     }
-    console.groupEnd();
-}
-export function isMobileDevice() {
-    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
-        || (navigator.maxTouchPoints && navigator.maxTouchPoints > 2);
+    if (!Array.isArray(parsed)) return [...fallback];
+    return parsed.map((v) => Number(v)).filter((v) => Number.isFinite(v));
+  } catch {
+    return [...fallback];
+  }
 }
 
-function toggleVisibilityActiveness(force = null) {
-    const isMobile = isMobileDevice();
+function getOriginPose(modelObject) {
+  const parsed = parseNumericArray(modelObject?.configuration, [0, 1, 0, 0, 0, 0]);
+  if (parsed.length >= 6) {
+    return { position: parsed.slice(0, 3), rotation: parsed.slice(3, 6) };
+  }
+  return { position: [0, 1, 0], rotation: [0, 0, 0] };
+}
 
-    if (force !== null) {
-        visiActive = force;
-    } else if (isMobile) {
-        visiActive = !visiActive; // Toggle for mobile
-    } else {
-        visiActive = !document.pointerLockElement; // Based on pointer lock for desktop
+function normalizeScenePose(sceneLike) {
+  const position = parseNumericArray(sceneLike?.position, [0, 1, 0]);
+  const rotation = parseNumericArray(sceneLike?.rotation, [0, 0, 0]);
+  if (position.length < 3 || rotation.length < 3) return null;
+  return { position: position.slice(0, 3), rotation: rotation.slice(0, 3) };
+}
+
+function poseFromComment(comment, sceneById) {
+  const linkedScene = comment?.associatedSceneId ? sceneById.get(String(comment.associatedSceneId)) : null;
+  if (linkedScene) {
+    return normalizeScenePose(linkedScene);
+  }
+
+  const positionArray = parseNumericArray(comment?.positionArray, []);
+  if (positionArray.length >= 6) {
+    return {
+      position: positionArray.slice(0, 3),
+      rotation: positionArray.slice(3, 6)
+    };
+  }
+  return null;
+}
+
+function sceneLabelByUserName(name, fallback = 'Scene') {
+  const clean = String(name || '').trim();
+  if (!clean) return fallback;
+  return `${clean}’s Scene`;
+}
+
+function createTeleportButton(pose, label = 'Scene') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'sw-scene-teleport';
+  button.innerHTML = `<span class="sw-scene-glyph" aria-hidden="true"><span class="sw-scene-glyph-dot"></span></span><span class="sw-scene-label">${label}</span>`;
+  button.title = label;
+  button.addEventListener('click', () => {
+    if (!pose) return;
+    document.dispatchEvent(new CustomEvent('teleportToScene', {
+      detail: {
+        position: pose.position,
+        rotation: pose.rotation
+      }
+    }));
+  });
+  return button;
+}
+
+async function renderUnifiedScenes(sectionContent, modelObject, providedScenes = []) {
+  const serial = modelObject?.serial ?? uiState.sceneSerial;
+  const hasSerial = serial !== null && serial !== undefined && serial !== 'missingSerial';
+
+  let comments = [];
+  let scenes = providedScenes;
+
+  if (hasSerial) {
+    const [commentsResponse, scenesResponse] = await Promise.all([
+      fetch(`/api/comments?serial=${encodeURIComponent(serial)}`),
+      scenes.length ? Promise.resolve(null) : fetch(`/api/scenes?serial=${encodeURIComponent(serial)}`)
+    ]);
+
+    if (commentsResponse.ok) {
+      comments = await commentsResponse.json();
     }
 
-    // Update all UI elements
-    document.querySelectorAll('.floating-ui').forEach(ui => {
-        ui.classList.toggle('ui-visible', visiActive);
-    });
-}
+    if (!scenes.length && scenesResponse?.ok) {
+      scenes = await scenesResponse.json();
+    }
+  }
 
-/* 
-  #########
-       ##
-      ##
-     ##
-    ##
-   ##
-  ##
-ExitUI
-    have the "show" button when isMobileDevice();
-*/
-export function createExitUI() {
-    const exitUI = document.createElement('div');
-    exitUI.className = 'floating-ui exit-ui';
-    const isMobile = isMobileDevice();
+  const sceneById = new Map();
+  scenes.forEach((scene) => {
+    if (scene?.sceneId !== undefined && scene?.sceneId !== null) {
+      sceneById.set(String(scene.sceneId), scene);
+    }
+  });
 
-    exitUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    exitUI.addEventListener('click', (e) => e.stopPropagation());
+  const originPose = getOriginPose(modelObject || {});
+  const feed = document.createElement('div');
+  feed.className = 'sw-scenes-feed';
 
-    // Create both buttons
-    exitUI.innerHTML = `
-        <div class="exit-buttons">
-            <button class="exit-button show-button" id="showButton">Show</button>
-            <button class="exit-button exit-button-red" id="exitButton">Exit</button>
-        </div>
+  const originCard = document.createElement('div');
+  originCard.className = 'sw-origin-card';
+  originCard.appendChild(createTeleportButton(originPose, 'Origin'));
+  feed.appendChild(originCard);
+
+  if (!comments.length) {
+    const guideRow = document.createElement('div');
+    guideRow.className = 'sw-scene-row';
+
+    const textWrap = document.createElement('div');
+    textWrap.className = 'sw-scene-text';
+    textWrap.innerHTML = `
+      <div class="sw-scene-meta">Guide Comment</div>
+      <div class="sw-scene-content">Add your comment with scene ON, so everyone else can see where you are!</div>
     `;
 
-    const exitStyles = `
-        .exit-ui {
-            right: ${isMobile ? UI_POSITIONS.exit.hidden.mobile : UI_POSITIONS.exit.hidden.desktop};
-            bottom: ${UI_POSITIONS.exit.bottom};
-            ${isMobile ? 'transform: translateX(50%);' : ''} 
-        }
+    const side = document.createElement('div');
+    side.className = 'sw-scene-side';
+    side.appendChild(createTeleportButton(originPose, 'J.Y’s Scene'));
 
-        .exit-ui.ui-visible {
-            right: ${UI_POSITIONS.exit.visible};
-            transform: translateX(0);
-        }
-    `;
+    guideRow.appendChild(textWrap);
+    guideRow.appendChild(side);
+    feed.appendChild(guideRow);
+  } else {
+    comments.forEach((comment) => {
+      const row = document.createElement('div');
+      row.className = 'sw-scene-row';
 
-    if (!document.querySelector('#exit-styles')) {
-        const styleElement = document.createElement('style');
-        styleElement.id = 'exit-styles';
-        styleElement.textContent = exitStyles;
-        document.head.appendChild(styleElement);
+      const textWrap = document.createElement('div');
+      textWrap.className = 'sw-scene-text';
+      const created = comment?.createdAt ? new Date(comment.createdAt).toLocaleString() : '';
+      textWrap.innerHTML = `
+        <div class="sw-scene-meta">${comment.username || 'Anonymous'}${created ? ` · ${created}` : ''}</div>
+        <div class="sw-scene-content">${comment.content || ''}</div>
+      `;
+
+      const side = document.createElement('div');
+      side.className = 'sw-scene-side';
+      const pose = poseFromComment(comment, sceneById);
+      if (pose) {
+        side.appendChild(createTeleportButton(pose, sceneLabelByUserName(comment.username, 'Scene')));
+      } else {
+        const none = document.createElement('div');
+        none.className = 'sw-scene-no-coord';
+        none.textContent = 'No Scene';
+        side.appendChild(none);
+      }
+
+      row.appendChild(textWrap);
+      row.appendChild(side);
+      feed.appendChild(row);
+    });
+  }
+
+  const input = document.createElement('input');
+  input.className = 'sw-input';
+  input.id = 'sw-comment-box';
+  input.placeholder = hasSerial ? 'Add a comment...' : 'Upload first to enable comments';
+  input.disabled = !hasSerial;
+
+  input.addEventListener('keydown', (e) => e.stopPropagation());
+  input.addEventListener('keyup', (e) => e.stopPropagation());
+  input.addEventListener('focus', () => {
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+      setUIVisible(true);
     }
+  });
 
-    const showButton = exitUI.querySelector('#showButton');
-    const exitButton = exitUI.querySelector('#exitButton');
+  const attachControl = createMiniToggleControl(uiState.attachScene, (checked) => {
+    uiState.attachScene = checked;
+  });
+  attachControl.input.disabled = !hasSerial;
 
-    // Handle show button - only quits pointer lock
-    showButton.addEventListener('click', () => {
-        if (isMobileDevice()) {
-            toggleVisibilityActiveness();
-        } else if (document.pointerLockElement) {
-            document.exitPointerLock();
-        }
-    });
+  const sendButton = document.createElement('button');
+  sendButton.className = 'sw-button primary';
+  sendButton.textContent = 'Send';
+  sendButton.disabled = !hasSerial;
 
-    // Handle exit button - returns to home
-    exitButton.addEventListener('click', () => {
-        window.location.href = '/';
-    });
+  const inputRow = document.createElement('div');
+  inputRow.className = 'sw-comment-input-row';
+  inputRow.appendChild(input);
+  inputRow.appendChild(sendButton);
 
-    // Update visibility based on pointer lock state
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        exitUI.classList.toggle('ui-visible', !isLocked);
-    });
+  const attachRow = document.createElement('div');
+  attachRow.className = 'sw-comment-attach';
+  attachRow.innerHTML = '<span>Attach Scene</span>';
+  attachRow.appendChild(attachControl.wrapper);
 
-    const container = document.getElementById('container');
-    container.appendChild(exitUI);
+  const compose = document.createElement('div');
+  compose.className = 'sw-comment-compose';
+  compose.appendChild(inputRow);
+  compose.appendChild(attachRow);
 
-    return exitUI;
+  const spacer = document.createElement('div');
+  spacer.className = 'sw-comment-spacer';
+
+  sendButton.addEventListener('click', async () => {
+    const commentText = input.value.trim();
+    if (!commentText || !hasSerial) return;
+
+    try {
+      const { isAuthenticated, userInfo } = await fetchUserState();
+      if (!isAuthenticated) {
+        showMessage('Please sign in to comment');
+        return;
+      }
+
+      const positionArray = getCurrentPosRot();
+      const postResponse = await authFetch('/api/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serial,
+          content: commentText,
+          positionArray: JSON.stringify(positionArray),
+          attachScene: uiState.attachScene,
+          parentId: null,
+          userId: userInfo.sub,
+          userName: userInfo.nickname || 'Anonymous'
+        })
+      });
+
+      if (!postResponse.ok) {
+        const errorBody = await postResponse.json().catch(() => ({}));
+        throw new Error(errorBody.error || 'Failed to post comment');
+      }
+
+      input.value = '';
+      uiState.attachScene = false;
+      attachControl.input.checked = false;
+      showMessage('Comment posted successfully');
+      document.dispatchEvent(new CustomEvent('sceneDataChanged'));
+      createScenesUI();
+    } catch (error) {
+      console.error('Error posting comment:', error);
+      showMessage(error.message || 'Failed to post comment');
+    }
+  });
+
+  sectionContent.innerHTML = '';
+  sectionContent.classList.add('sw-scenes-content');
+  sectionContent.appendChild(feed);
+  sectionContent.appendChild(spacer);
+  sectionContent.appendChild(compose);
 }
 
-/* 
-JoystickUI
-*/
-export function createJoystickUI() {
-    const isMobile = isMobileDevice();
-    if (!isMobile) return null; // Only create joystick for mobile devices
-
-    const joystickUI = document.createElement('div');
-    joystickUI.className = 'floating-ui joystick-ui';
-    joystickUI.id = 'joystick';
-
-    const joystickStyles = `
-        .joystick-ui {
-            left: ${UI_POSITIONS.joystick.hidden.mobile};
-            bottom: ${UI_POSITIONS.joystick.bottom};
-        }
-    `;
-
-    if (!document.querySelector('#joystick-styles')) {
-        const styleElement = document.createElement('style');
-        styleElement.id = 'joystick-styles';
-        styleElement.textContent = joystickStyles;
-        document.head.appendChild(styleElement);
+export function createCommentUI(modelObject) {
+  if (modelObject) {
+    uiState.commentsModel = modelObject;
+    if (modelObject?.serial !== undefined && modelObject?.serial !== null) {
+      uiState.sceneSerial = String(modelObject.serial);
     }
-
-    const container = document.getElementById('container');
-    container.appendChild(joystickUI);
-
-    // Initialize nipplejs
-    const joystick = nipplejs.create({
-        zone: joystickUI,
-        mode: 'static',
-        position: { left: '50%', bottom: '50%' },
-        color: 'white',
-        size: 100
-    });
-
-    // Connect to camera movement
-    joystick.on('move', (evt, data) => {
-        // Forward/backward movement
-        // Left/right movement
-        const cap = 50
-        const forward = Math.min(data.vector.y, cap);
-        const side = Math.min(data.vector.x, cap);
-
-
-        // Update camera movement through a custom event
-        const moveEvent = new CustomEvent('joystickMove', {
-            detail: {
-                forward: forward,
-                side: side,
-                force: Math.min(data.force, 1.2) // Optional: for speed control
-            }
-        });
-        document.dispatchEvent(moveEvent);
-    });
-
-    // Add normalization function
-    function normalizeJoystickValue(value, force) {
-        // Cap the maximum force at 1.0
-        const normalizedForce = Math.min(force, 1.0);
-        // Normalize and cap the value between -1 and 1
-        return Math.max(Math.min(value * normalizedForce, 1.0), -1.0);
-    }
-
-    // Update the joystick event handler
-    joystick.on('move', (evt, data) => {
-        // Normalize the vectors with force cap
-        const forward = normalizeJoystickValue(data.vector.y, data.force);
-        const side = normalizeJoystickValue(data.vector.x, data.force);
-
-        const moveEvent = new CustomEvent('joystickMove', {
-            detail: {
-                forward: forward,
-                side: side,
-                force: Math.min(data.force, 1.0) // Cap maximum force
-            }
-        });
-        document.dispatchEvent(moveEvent);
-    });
-
-    // Add handler for joystick release
-    joystick.on('end', () => {
-        const moveEvent = new CustomEvent('joystickMove', {
-            detail: {
-                forward: 0,
-                side: 0,
-                force: 0
-            }
-        });
-        document.dispatchEvent(moveEvent);
-    });
-
-    // Handle pointer lock visibility
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        joystickUI.classList.toggle('ui-visible', !isLocked);
-    });
-
-    return joystickUI;
+  }
+  return createScenesUI();
 }
 
-/* 
-ActionUI
-*/
-export function createActionUI() {
-    const isMobile = isMobileDevice();
-    if (!isMobile) return null; // Only create action UI for mobile devices
-
-    const actionUI = document.createElement('div');
-    actionUI.className = 'floating-ui action-ui';
-    actionUI.id = 'action';
-
-    const actionStyles = `
-        .action-ui {
-            right: ${UI_POSITIONS.action.hidden.mobile};
-            bottom: ${UI_POSITIONS.action.bottom};
-        }
-    `;
-
-    if (!document.querySelector('#action-styles')) {
-        const styleElement = document.createElement('style');
-        styleElement.id = 'action-styles';
-        styleElement.textContent = actionStyles;
-        document.head.appendChild(styleElement);
-    }
-
-    actionUI.innerHTML = `<button class="jump-button" id="jumpButton"></button>`;
-
-    const container = document.getElementById('container');
-    container.appendChild(actionUI);
-
-    // Add jump event
-    const jumpButton = actionUI.querySelector('#jumpButton');
-    jumpButton.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        const jumpEvent = new CustomEvent('jumpAction', {
-            detail: { jump: true }
-        });
-        document.dispatchEvent(jumpEvent);
-    });
-
-    jumpButton.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        const jumpEvent = new CustomEvent('jumpAction', {
-            detail: { jump: false }
-        });
-        document.dispatchEvent(jumpEvent);
-    });
-
-    // Hitting ESC / Tapping "Show" => pointerlockchange => ui-visible
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        actionUI.classList.toggle('ui-visible', !isLocked);
-    });
-
-    return actionUI;
-}
-
-/* 
-   #####
-  ##   ##
-  ##   ##
-   #####
-  ##   ##
-  ##   ##
-   #####
-Scenes UI
-    1. Class Scene;
-    2. CreateSceneKey;
-    3. Scenes UI;
-
-
-TBD:
-    Questions:
-    1. How to add a scene? (configUI => Edit Mode / Make a comment)
-    2. How to delete a scene?
-    3. How to teleport to a scene? (reference to load.js)
-    4. Databases for the scenes? How to imitiate the scenesInThisWorld?
-    5. Adding the scene in the commentUI?
-*/
 export class Scene {
-    constructor(data = [0, 1, 0, 0, 0, 0], name = "Original Scene") {
-        this.position = data.slice(0, 3); // First 3 elements are position
-        this.rotation = data.slice(3, 6); // Next 3 elements are rotation
-        this.name = name;
-    }
+  constructor(data = [0, 1, 0, 0, 0, 0], name = 'Original Scene') {
+    this.position = data.slice(0, 3);
+    this.rotation = data.slice(3, 6);
+    this.name = name;
+  }
 
-    export() {
-        return [...this.position, ...this.rotation];
-    }
-
-    async save() {
-        const response = await addSceneToServer(this);
-        this.serial = response.serial; // Store the DB-assigned ID
-        return response;
-    }
-
-    async delete() {
-        if (!this.serial) throw new Error("Scene has no serial ID");
-        await deleteSceneOnServer(this.serial);
-    }
-}
-
-
-function createCameraUpdateButton(name, position, rotation) {
-    const button = document.createElement('button');
-    button.className = 'camera-update-btn';
-    button.textContent = name || 'Default Scene';
-
-    button.addEventListener('click', () => {
-        document.dispatchEvent(new CustomEvent('teleportToScene', {
-            detail: { position, rotation }
-        }));
-    });
-
-    return button;
-}
-
-// Modified scene key element
-function createSceneKeyElement(scene) {
-    const element = document.createElement('div');
-    element.className = 'scene-key';
-    console.log("Scene Key Element: ", scene.position, scene.rotation);
-    // Add camera update button to each scene key
-    const updateBtn = createCameraUpdateButton(scene.name, scene.position, scene.rotation);
-    element.appendChild(updateBtn);
-
-    return element;
-}
-
-//need to make sure if there should be an input for the model;
-export function teleport(position, rotation) {
-    console.log(`Teleporting to position: [${position}] and rotation: [${rotation}]`);
-
+  export() {
+    return [...this.position, ...this.rotation];
+  }
 }
 
 export function createScenesUI(scenesInThisWorld = []) {
-    const scenesUI = document.createElement('div');
-    scenesUI.className = 'floating-ui scenes-ui ui-visible';
+  const scenesSection = ensureSection('scenes', 'right', 'Scenes', 'plain');
 
-    // Prevent event propagation
-    scenesUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    scenesUI.addEventListener('click', (e) => e.stopPropagation());
+  renderUnifiedScenes(scenesSection.content, uiState.commentsModel || {}, scenesInThisWorld).catch((error) => {
+    console.error('Failed to load scenes panel:', error);
+    scenesSection.content.innerHTML = '<div class="sw-empty">Failed to load scenes.</div>';
+  });
 
-    // Create base structure
-    scenesUI.innerHTML = `
-        <h4>Scenes</h4>
-        <div class="scenes-container"></div>
-    `;
-
-    // Add styles
-    const scenesStyles = `
-        .scenes-ui {
-            left: ${UI_POSITIONS.scene.hidden};
-            bottom: ${UI_POSITIONS.scene.bottom};
-            transform: translateX(-50%);
-        }
-
-        .scenes-ui.ui-visible {
-            left: ${UI_POSITIONS.scene.visible};
-        }
-
-
-    `;
-
-    if (!document.querySelector('#scenes-styles')) {
-        const styleElement = document.createElement('style');
-        styleElement.id = 'scenes-styles';
-        styleElement.textContent = scenesStyles;
-        document.head.appendChild(styleElement);
-    }
-
-    const scenesContainer = scenesUI.querySelector('.scenes-container');
-
-    // If no scenes, create default scene
-    if (!scenesInThisWorld || scenesInThisWorld.length === 0) {
-        const defaultScene = new Scene();
-        scenesContainer.appendChild(createSceneKeyElement(defaultScene));
-    } else {
-        // Create scene keys for each scene
-        scenesInThisWorld.forEach(scene => {
-            scenesContainer.appendChild(createSceneKeyElement(scene));
-        });
-    }
-
-    // Add to container
-    const container = document.getElementById('container');
-    container.appendChild(scenesUI);
-
-    // Handle visibility toggling
-    document.addEventListener('pointerlockchange', () => {
-        const isLocked = document.pointerLockElement !== null;
-        scenesUI.classList.toggle('ui-visible', !isLocked);
+  if (!uiState.sceneRefreshBound) {
+    uiState.sceneRefreshBound = true;
+    document.addEventListener('sceneDataChanged', () => {
+      createScenesUI();
     });
+  }
 
-    return scenesUI;
+  return scenesSection.el;
 }
 
+export function createExitUI() {
+  ensureLeftExitButton();
+  return uiState.leftExitButton;
+}
 
+export function createJoystickUI() {
+  if (!isMobileDevice()) return null;
+  if (uiState.mobileJoystick) return uiState.mobileJoystick;
 
-/*
-   #####
-  ##   ##
-  ##   ##
-   ######
-       ##
-      ##
-   #####
-Guide UI
-    Simplest one: just one image; Scalable.
-*/
+  const joystickUI = document.createElement('div');
+  joystickUI.className = 'floating-ui joystick-ui ui-visible';
+  joystickUI.id = 'joystick';
+  joystickUI.style.position = 'fixed';
+  joystickUI.style.left = '50px';
+  joystickUI.style.bottom = '12%';
+  joystickUI.style.zIndex = '55';
+
+  const container = document.getElementById('container') || document.body;
+  container.appendChild(joystickUI);
+
+  const joystick = nipplejs.create({
+    zone: joystickUI,
+    mode: 'static',
+    position: { left: '50%', bottom: '50%' },
+    color: 'white',
+    size: 100
+  });
+
+  joystick.on('move', (evt, data) => {
+    const force = Math.min(data.force, 1.0);
+    const moveEvent = new CustomEvent('joystickMove', {
+      detail: {
+        forward: Math.max(Math.min(data.vector.y * force, 1.0), -1.0),
+        side: Math.max(Math.min(data.vector.x * force, 1.0), -1.0),
+        force
+      }
+    });
+    document.dispatchEvent(moveEvent);
+  });
+
+  joystick.on('end', () => {
+    document.dispatchEvent(new CustomEvent('joystickMove', {
+      detail: { forward: 0, side: 0, force: 0 }
+    }));
+  });
+
+  uiState.mobileJoystick = joystickUI;
+  return joystickUI;
+}
+
+export function createActionUI() {
+  if (!isMobileDevice()) return null;
+  if (uiState.mobileAction) return uiState.mobileAction;
+
+  const actionUI = document.createElement('div');
+  actionUI.className = 'floating-ui action-ui ui-visible';
+  actionUI.style.position = 'fixed';
+  actionUI.style.right = '50px';
+  actionUI.style.bottom = '12%';
+  actionUI.style.zIndex = '55';
+  actionUI.innerHTML = `<button class="jump-button" id="jumpButton">Jump</button>`;
+
+  const container = document.getElementById('container') || document.body;
+  container.appendChild(actionUI);
+
+  const jumpButton = actionUI.querySelector('#jumpButton');
+  jumpButton.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    document.dispatchEvent(new CustomEvent('jumpAction', { detail: { jump: true } }));
+  });
+  jumpButton.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    document.dispatchEvent(new CustomEvent('jumpAction', { detail: { jump: false } }));
+  });
+
+  uiState.mobileAction = actionUI;
+  return actionUI;
+}
+
 export function createGuideUI() {
-    const guideUI = document.createElement('div');
-    guideUI.className = 'floating-ui guide-ui ui-visible';
-    const isMobile = isMobileDevice();
+  const tutorialSection = ensureSection('tutorial', 'left', 'Tutorial', 'toggle', true);
+  const mobile = isMobileDevice();
 
-    // Prevent event propagation
-    guideUI.addEventListener('mousedown', (e) => e.stopPropagation());
-    guideUI.addEventListener('click', (e) => e.stopPropagation());
+  const wrapper = document.createElement('div');
+  const guideImage = document.createElement('img');
+  guideImage.className = 'sw-tutorial-image';
+  guideImage.src = mobile ? '/static/guide_mobile.jpeg' : '/static/guide_desktop.jpeg';
+  guideImage.alt = 'Tutorial guide';
 
-    // Create image element
-    const guideImage = document.createElement('img');
-    guideImage.src = isMobile ? '/static/guide_mobile.jpeg' : '/static/guide_desktop.jpeg';
-    guideImage.style.height = isMobile ? '300px' : '200px';
-    guideImage.style.width = 'auto';
-    guideImage.style.objectFit = 'contain';
+  const tips = document.createElement('ul');
+  tips.className = 'sw-helper-list';
+  tips.innerHTML = `
+    <li>Click canvas to hide panels and lock pointer.</li>
+    <li>Press <code>ESC</code> to show panels again.</li>
+    <li>Use Scene coordinates on the right to jump instantly.</li>
+  `;
 
-    guideUI.appendChild(guideImage);
+  wrapper.appendChild(guideImage);
+  wrapper.appendChild(tips);
+  replaceSectionContent(tutorialSection, wrapper);
 
-    // Add styles
-    const guideStyles = `
-        .guide-ui {
-            left: ${UI_POSITIONS.guide.hidden};
-            top: ${UI_POSITIONS.guide.top};
-        }
+  return tutorialSection.el;
+}
 
-        .guide-ui.ui-visible {
-            left: ${UI_POSITIONS.guide.visible};
-        }
-
-        .guide-ui img {
-            height: ${isMobile ? '300px' : '200px'};
-        }
-    `;
-
-    if (!document.querySelector('#guide-styles')) {
-        const styleElement = document.createElement('style');
-        styleElement.id = 'guide-styles';
-        styleElement.textContent = guideStyles;
-        document.head.appendChild(styleElement);
-    }
-
-    // Add to container
-    const container = document.getElementById('container');
-    container.appendChild(guideUI);
-
-    // Handle visibility toggling
-    document.addEventListener('pointerlockchange', () => {
-        if (!isMobile) {
-            const isLocked = document.pointerLockElement !== null;
-            guideUI.classList.toggle('ui-visible', !isLocked);
-        }
-    });
-
-    // Update visibility based on visiActive state
-    document.addEventListener('visibilityChange', () => {
-        guideUI.classList.toggle('ui-visible', visiActive);
-    });
-
-    return guideUI;
+export function teleport(position, rotation) {
+  document.dispatchEvent(new CustomEvent('teleportToScene', {
+    detail: { position, rotation }
+  }));
 }
