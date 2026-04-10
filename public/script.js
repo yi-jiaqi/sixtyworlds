@@ -2,7 +2,7 @@ let currentIndex = 0;
 const itemsPerPage = 9;
 const BASE_URL = 'https://sixtyworlds.com';
 import { showLoadingGear, hideLoadingGear } from './ui.js';
-import { getUserInfo, authFetch, getAuthUrl } from './auth.js';
+import { getUserInfo, authFetch, getAuthUrl, ensureAuthSession } from './auth.js';
 /*
    #####
   ##   ##
@@ -304,6 +304,7 @@ information from csv or server
 */
 export async function fetchUserState() {
 	try {
+		await ensureAuthSession();
 		const userInfo = getUserInfo();
 		return {
 			isAuthenticated: !!userInfo,

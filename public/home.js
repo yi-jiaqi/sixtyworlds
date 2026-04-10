@@ -1,4 +1,4 @@
-import { getAuthUrl, getUserInfo, storeTokenFromUrl } from './auth.js';
+import { getAuthUrl, getUserInfo, ensureAuthSession } from './auth.js';
 
 const state = {
   pageSize: 9,
@@ -24,10 +24,6 @@ const els = {
   sentinel: document.getElementById('sentinel'),
   searchSuggestionsList: document.getElementById('searchSuggestionsList')
 };
-
-const authUrl = getAuthUrl();
-window.__authLoginUrl = authUrl;
-storeTokenFromUrl();
 
 function fetchUserStateLocal() {
   const userInfo = getUserInfo();
@@ -438,7 +434,7 @@ function bindEvents() {
   if (els.authButton) {
     els.authButton.addEventListener('click', () => {
       const { isAuthenticated } = fetchUserStateLocal();
-      window.location.href = isAuthenticated ? '/profile.html' : (window.__authLoginUrl || '/');
+      window.location.href = isAuthenticated ? '/profile.html' : getAuthUrl('/profile.html');
     });
   }
 
@@ -525,6 +521,7 @@ function initializeAuthButton() {
 }
 
 async function init() {
+  await ensureAuthSession();
   bindEvents();
   updateSortUI();
   initializeAuthButton();

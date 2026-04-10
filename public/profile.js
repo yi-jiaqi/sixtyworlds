@@ -1,7 +1,7 @@
 import {
   getUserInfo,
-  storeTokenFromUrl,
-  getLogoutUrl
+  ensureAuthSession,
+  logout
 } from './auth.js';
 
 const state = {
@@ -32,8 +32,6 @@ const els = {
   sentinel: document.getElementById('sentinel'),
   searchSuggestionsList: document.getElementById('searchSuggestionsList')
 };
-
-storeTokenFromUrl();
 
 function parseKeywords(raw) {
   if (Array.isArray(raw)) {
@@ -509,7 +507,12 @@ function bindEvents() {
 
   if (els.logoutBtn) {
     els.logoutBtn.addEventListener('click', () => {
-      window.location.href = getLogoutUrl();
+      logout().then((target) => {
+        window.location.href = target || '/home.html';
+      }).catch((error) => {
+        console.error('logout failed:', error);
+        window.location.href = '/home.html';
+      });
     });
   }
 
@@ -610,6 +613,7 @@ function initializeAuth() {
 }
 
 async function init() {
+  await ensureAuthSession();
   if (!initializeAuth()) return;
 
   bindEvents();

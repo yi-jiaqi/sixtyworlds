@@ -11,17 +11,33 @@ Parameters:
     Default: us-east-2
   CognitoUserPoolId:
     Type: String
+    Default: ''
   CognitoUserPoolClientId:
     Type: String
+    Default: ''
   CognitoIssuer:
     Type: String
-    Description: e.g. https://cognito-idp.us-east-2.amazonaws.com/us-east-2_ArF7gdgij
+    Default: ''
+    Description: Legacy Cognito issuer. Keep for backward compatibility.
+  JwtIssuer:
+    Type: String
+    Default: ''
+    Description: Optional override, e.g. Firebase issuer.
+  JwtAudience:
+    Type: String
+    Default: ''
+    Description: Optional override, e.g. Firebase project id.
   PreviewBucket:
     Type: String
     Default: sixtyworlds-previews
   ModelBucket:
     Type: String
     Default: sixtyworlds-models
+
+Conditions:
+  UseCustomJwtConfig: !And
+    - !Not [!Equals [!Ref JwtIssuer, '']]
+    - !Not [!Equals [!Ref JwtAudience, '']]
 
 Globals:
   Function:
@@ -59,9 +75,9 @@ Resources:
         Authorizers:
           CognitoJWT:
             JwtConfiguration:
-              issuer: !Ref CognitoIssuer
+              issuer: !If [UseCustomJwtConfig, !Ref JwtIssuer, !Ref CognitoIssuer]
               audience:
-                - !Ref CognitoUserPoolClientId
+                - !If [UseCustomJwtConfig, !Ref JwtAudience, !Ref CognitoUserPoolClientId]
             IdentitySource: "$request.header.Authorization"
 
   WorldsTable:
