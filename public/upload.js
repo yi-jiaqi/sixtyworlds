@@ -1,4 +1,5 @@
 import { scene, camera, renderer } from './load.js';
+import { apiUrl } from './auth.js';
 
 export async function uploadWorld(author_UID, formData,blobUrl) {
     console.log('Uploading world...');
@@ -26,7 +27,7 @@ async function writeToServer(config) {
 	 2. get the 2 preAssignedURLs from server to upload the preview and the file;	
 	*/
 	console.log('Writing to server...');
-	const response = await fetch('/api/uploadWorld', {
+	const response = await fetch(apiUrl('/api/uploadWorld'), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
 		body: JSON.stringify(config),

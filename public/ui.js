@@ -1,7 +1,7 @@
 import { getCurrentPosRot, toggleCollision, toggleFog, toggleLighting, toggleMoveMode } from './load.js';
 import { uploadWorld } from './upload.js';
 import { fetchUserState } from './script.js';
-import { getAuthUrl, authFetch } from './auth.js';
+import { getAuthUrl, authFetch, apiUrl } from './auth.js';
 
 let isUploaded = false;
 let uiVisibility = true;
@@ -1109,8 +1109,8 @@ async function renderUnifiedScenes(sectionContent, modelObject, providedScenes =
 
   if (hasSerial) {
     const [commentsResponse, scenesResponse] = await Promise.all([
-      fetch(`/api/comments?serial=${encodeURIComponent(serial)}`),
-      scenes.length ? Promise.resolve(null) : fetch(`/api/scenes?serial=${encodeURIComponent(serial)}`)
+      fetch(apiUrl(`/api/comments?serial=${encodeURIComponent(serial)}`)),
+      scenes.length ? Promise.resolve(null) : fetch(apiUrl(`/api/scenes?serial=${encodeURIComponent(serial)}`))
     ]);
 
     if (commentsResponse.ok) {
@@ -1242,7 +1242,7 @@ async function renderUnifiedScenes(sectionContent, modelObject, providedScenes =
       }
 
       const positionArray = getCurrentPosRot();
-      const postResponse = await authFetch('/api/comments', {
+      const postResponse = await authFetch(apiUrl('/api/comments'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

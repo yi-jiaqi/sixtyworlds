@@ -307,3 +307,12 @@ export async function authFetch(url, options = {}) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   return fetch(url, { ...options, headers });
 }
+
+export function getApiBaseUrl() {
+  if (typeof window === 'undefined') return '';
+  return window.__SW_AUTH_RUNTIME__?.apiBaseUrl || '';
+}
+
+export function apiUrl(path) {
+  return `${getApiBaseUrl()}${path}`;
+}

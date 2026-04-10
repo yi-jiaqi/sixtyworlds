@@ -1,7 +1,8 @@
 import {
   getUserInfo,
   ensureAuthSession,
-  logout
+  logout,
+  apiUrl
 } from './auth.js';
 
 const state = {
@@ -333,7 +334,7 @@ async function ensureSearchPoolLoaded() {
   let done = false;
 
   while (!done && idx < cap) {
-    const url = `/api/getPreviews?index=${idx}&number=${chunk}&sort=author&word=${encodeURIComponent(state.userInfo.sub)}`;
+    const url = apiUrl(`/api/getPreviews?index=${idx}&number=${chunk}&sort=author&word=${encodeURIComponent(state.userInfo.sub)}`);
     const response = await fetch(url);
 
     if (!response.ok) break;
@@ -358,7 +359,7 @@ async function loadNextPage() {
   state.loading = true;
 
   try {
-    const url = `/api/getPreviews?index=${state.index}&number=${state.pageSize}&sort=author&word=${encodeURIComponent(state.userInfo.sub)}`;
+    const url = apiUrl(`/api/getPreviews?index=${state.index}&number=${state.pageSize}&sort=author&word=${encodeURIComponent(state.userInfo.sub)}`);
     const response = await fetch(url);
 
     if (!response.ok) {

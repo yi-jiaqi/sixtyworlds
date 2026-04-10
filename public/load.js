@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Octree } from 'three/addons/math/Octree.js';
 import { Capsule } from 'three/addons/math/Capsule.js';
 import { showLoadingGear, showMessage } from './ui.js';
+import { apiUrl } from './auth.js';
 const BASE_URL = 'https://sixtyworlds.com';
 const clock = new THREE.Clock();
 export const scene = new THREE.Scene();

@@ -1,4 +1,4 @@
-import { getAuthUrl, getUserInfo, ensureAuthSession } from './auth.js';
+import { getAuthUrl, getUserInfo, ensureAuthSession, apiUrl } from './auth.js';
 
 const state = {
   pageSize: 9,
@@ -329,7 +329,7 @@ async function ensureSearchPoolLoaded() {
   let done = false;
 
   while (!done && idx < cap) {
-    const url = `/api/getPreviews?index=${idx}&number=${chunk}&sort=time`;
+    const url = apiUrl(`/api/getPreviews?index=${idx}&number=${chunk}&sort=time`);
     const response = await fetch(url);
     if (!response.ok) break;
     const data = await response.json();
@@ -356,7 +356,7 @@ async function loadNextPage() {
 
   try {
     const sortParam = currentApiSort();
-    const url = `/api/getPreviews?index=${state.index}&number=${state.pageSize}&sort=${sortParam}`;
+    const url = apiUrl(`/api/getPreviews?index=${state.index}&number=${state.pageSize}&sort=${sortParam}`);
     const response = await fetch(url);
 
     if (!response.ok) {

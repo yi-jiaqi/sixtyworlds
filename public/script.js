@@ -2,7 +2,7 @@ let currentIndex = 0;
 const itemsPerPage = 9;
 const BASE_URL = 'https://sixtyworlds.com';
 import { showLoadingGear, hideLoadingGear } from './ui.js';
-import { getUserInfo, authFetch, getAuthUrl, ensureAuthSession } from './auth.js';
+import { getUserInfo, authFetch, getAuthUrl, ensureAuthSession, apiUrl } from './auth.js';
 /*
    #####
   ##   ##
@@ -17,7 +17,7 @@ export function loadPreviews(observer, sort = 'time', word = '') {
 	// sort can be time / likes / author_name / search, when sort = author_name, word is the UID, when sort = search, word is the search_word
 	console.log("load previews: " + word);
 
-	fetch(`/api/getPreviews?index=${currentIndex}&number=${itemsPerPage}&sort=${sort}&word=${word}`)
+	fetch(apiUrl(`/api/getPreviews?index=${currentIndex}&number=${itemsPerPage}&sort=${sort}&word=${word}`))
 		.then(response => {
 			if (!response.ok) {
 				throw new Error(`HTTP error! Status: ${response.status}`);
@@ -162,7 +162,7 @@ export async function getModelData_Cloud(serial) {
 	console.log("trying to get model")
 	try {
 		showLoadingGear();
-		const response = await fetch(`/api/getModel/${serial}`);
+		const response = await fetch(apiUrl(`/api/getModel/${serial}`));
 
 		if (!response.ok) {
 			throw new Error('Failed to fetch model data');
@@ -271,7 +271,7 @@ function uploadFileToS3(file, serial) {
 
 export async function finalUpload(model_Object) {
 	try {
-		const response = await fetch(`/upload-model`, {
+		const response = await fetch(apiUrl('/api/uploadWorld'), {
 			method: 'POST',
 			headers: {
 				'Content-Type': 'application/json',
@@ -322,7 +322,7 @@ export async function fetchUserState() {
 
 export async function getAuthorNameByUID(uid) {
     try {
-        const response = await fetch(`/api/getAuthorName/${uid}`);
+        const response = await fetch(apiUrl(`/api/getAuthorName/${uid}`));
         // console.log(response);
         if (response.ok) {
             const data = await response.json();
@@ -345,7 +345,7 @@ export async function getAuthorNameByUID(uid) {
 
 export async function getAuthorInfoBySerial(serial) {
     try {
-        const response = await fetch(`/api/getAuthorUID/${serial}`);
+        const response = await fetch(apiUrl(`/api/getAuthorUID/${serial}`));
         // console.log(response);
         if (response.ok) {
             const data = await response.json();
@@ -379,7 +379,7 @@ export async function getAuthorInfoBySerial(serial) {
 */
 
 export async function loadAllScenes() {
-	const response = await fetch('/api/scenes');
+	const response = await fetch(apiUrl('/api/scenes'));
 	const scenes = await response.json();
 	
 	scenes.forEach(sceneData => {
@@ -399,7 +399,7 @@ export async function loadAllScenes() {
   }
 
   export async function addSceneToServer(scene) {
-	const response = await authFetch('/api/scenes', {
+	const response = await authFetch(apiUrl('/api/scenes'), {
 	  method: 'POST',
 	  headers: { 'Content-Type': 'application/json' },
 	  body: JSON.stringify({
@@ -416,7 +416,7 @@ export async function loadAllScenes() {
   }
   
   export async function deleteSceneOnServer(serial) {
-	const response = await authFetch(`/api/scenes/${serial}`, {
+	const response = await authFetch(apiUrl(`/api/scenes/${serial}`), {
 	  method: 'DELETE'
 	});
 	if (!response.ok) throw new Error("Failed to delete scene");
