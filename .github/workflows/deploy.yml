@@ -1,0 +1,226 @@
+name: Deploy Full Stack
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: 'Deploy target'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - frontend
+          - backend
+
+env:
+  NODE_VERSION: '20'
+  AWS_REGION: us-east-2
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "deploy-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  # ============================================
+  # Deploy Backend (AWS Lambda + SAM)
+  # ============================================
+  deploy-backend:
+    name: Deploy Backend to AWS
+    runs-on: ubuntu-latest
+    if: github.event.inputs.deploy_target == 'all' || github.event.inputs.deploy_target == 'backend' || github.event.inputs.deploy_target == null
+    
+    outputs:
+      api_url: ${{ steps.deploy.outputs.api_url }}
+    
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Python (for SAM)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup AWS SAM CLI
+        uses: aws-actions/setup-sam@v3
+        with:
+          use-installer: true
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: SAM Build
+        working-directory: ./serverless
+        run: sam build
+
+      - name: SAM Deploy
+        working-directory: ./serverless
+        id: deploy
+        run: |
+          sam deploy \
+            --stack-name sixtyworlds-production \
+            --s3-bucket ${{ secrets.AWS_SAM_BUCKET }} \
+            --s3-prefix sixtyworlds-production \
+            --region ${{ env.AWS_REGION }} \
+            --capabilities CAPABILITY_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              "StageName=prod\
+              Region=${{ env.AWS_REGION }}\
+              CognitoUserPoolId=${{ secrets.COGNITO_USER_POOL_ID }}\
+              CognitoUserPoolClientId=${{ secrets.COGNITO_CLIENT_ID }}\
+              CognitoIssuer=${{ secrets.COGNITO_ISSUER }}\
+              JwtIssuer=${{ secrets.JWT_ISSUER || secrets.COGNITO_ISSUER }}\
+              JwtAudience=${{ secrets.JWT_AUDIENCE || secrets.COGNITO_CLIENT_ID }}\
+              PreviewBucket=${{ secrets.S3_PREVIEW_BUCKET || 'sixtyworlds-previews' }}\
+              ModelBucket=${{ secrets.S3_MODEL_BUCKET || 'sixtyworlds-models' }}"
+
+      - name: Get API Gateway URL
+        id: get-api-url
+        run: |
+          # Wait for stack to be ready
+          aws cloudformation wait stack-update-complete --stack-name sixtyworlds-production || true
+          aws cloudformation wait stack-create-complete --stack-name sixtyworlds-production || true
+          
+          # Get API URL from CloudFormation outputs
+          API_URL=$(aws cloudformation describe-stacks \
+            --stack-name sixtyworlds-production \
+            --query 'Stacks[0].Outputs[?OutputKey==`ApiUrl`].OutputValue' \
+            --output text)
+          
+          echo "api_url=$API_URL" >> $GITHUB_OUTPUT
+          echo "API Gateway URL: $API_URL"
+
+      - name: Update API URL in auth.runtime.js
+        run: |
+          API_URL="${{ steps.get-api-url.outputs.api_url }}"
+          echo "Updating auth.runtime.js with API URL: $API_URL"
+          
+          # Create production auth.runtime.js
+          cat > public/auth.runtime.js << 'EOF'
+          window.__SW_AUTH_RUNTIME__ = window.__SW_AUTH_RUNTIME__ || {
+            provider: 'cognito',
+            cognito: {
+              domain: 'https://us-east-2arf7gdgij.auth.us-east-2.amazonaws.com',
+              clientId: '${{ secrets.COGNITO_CLIENT_ID }}',
+              redirectUri: window.location.origin + '/',
+              logoutRedirectUri: window.location.origin + '/',
+              scopes: ['openid', 'email', 'profile']
+            },
+            firebase: null,
+            apiBaseUrl: '${{ steps.get-api-url.outputs.api_url }}'
+          };
+          EOF
+
+      - name: Upload auth.runtime.js as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-runtime
+          path: public/auth.runtime.js
+
+  # ============================================
+  # Deploy Frontend (GitHub Pages)
+  # ============================================
+  deploy-frontend:
+    name: Deploy Frontend to GitHub Pages
+    runs-on: ubuntu-latest
+    needs: deploy-backend
+    if: |
+      always() && 
+      (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped') &&
+      (github.event.inputs.deploy_target == 'all' || github.event.inputs.deploy_target == 'frontend' || github.event.inputs.deploy_target == null)
+    
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download auth.runtime.js from backend
+        uses: actions/download-artifact@v4
+        with:
+          name: auth-runtime
+          path: public/
+        continue-on-error: true
+
+      - name: Update API URL in public files (fallback)
+        if: needs.deploy-backend.result == 'skipped'
+        run: |
+          # If backend was skipped, use existing API URL or secrets
+          API_URL="${{ secrets.API_BASE_URL || 'https://your-api.execute-api.us-east-2.amazonaws.com/prod' }}"
+          
+          cat > public/auth.runtime.js << EOF
+          window.__SW_AUTH_RUNTIME__ = window.__SW_AUTH_RUNTIME__ || {
+            provider: 'cognito',
+            cognito: {
+              domain: 'https://us-east-2arf7gdgij.auth.us-east-2.amazonaws.com',
+              clientId: '${{ secrets.COGNITO_CLIENT_ID }}',
+              redirectUri: window.location.origin + '/',
+              logoutRedirectUri: window.location.origin + '/',
+              scopes: ['openid', 'email', 'profile']
+            },
+            firebase: null,
+            apiBaseUrl: '${API_URL}'
+          };
+          EOF
+
+      - name: Verify build artifacts
+        run: |
+          echo "=== Checking public directory ==="
+          ls -la public/
+          echo "=== Checking auth.runtime.js ==="
+          cat public/auth.runtime.js | head -10
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'public'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  # ============================================
+  # Notify Deployment Status
+  # ============================================
+  notify:
+    name: Notify Deployment Status
+    runs-on: ubuntu-latest
+    needs: [deploy-backend, deploy-frontend]
+    if: always()
+    
+    steps:
+      - name: Deployment Summary
+        run: |
+          echo "## 🚀 Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Component | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|-----------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Backend (Lambda) | ${{ needs.deploy-backend.result == 'success' && '✅ Success' || (needs.deploy-backend.result == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Frontend (GitHub Pages) | ${{ needs.deploy-frontend.result == 'success' && '✅ Success' || (needs.deploy-frontend.result == 'skipped' && '⏭️ Skipped' || '❌ Failed') }} |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 🔗 Links" >> $GITHUB_STEP_SUMMARY
+          echo "- **Website**: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" >> $GITHUB_STEP_SUMMARY
+          echo "- **Backend API**: ${{ needs.deploy-backend.outputs.api_url }}" >> $GITHUB_STEP_SUMMARY

@@ -1,0 +1,34 @@
+{
+  "name": "node",
+  "version": "1.0.0",
+  "description": "",
+  "main": "app.js",
+  "scripts": {
+    "start": "cross-env NODE_ENV=dev PORT=3001 node app.js",
+    "start:pro": "cross-env NODE_ENV=pro PORT=3001 node app.js",
+    "deploy": "cd serverless && sam build && sam deploy",
+    "deploy:prod": "cd serverless && sam build && sam deploy --stack-name sixtyworlds-production --parameter-overrides StageName=prod",
+    "prepare:local-data": "cd serverless && node scripts/prepare-local-data.mjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.701.0",
+    "@aws-sdk/credential-provider-env": "^3.696.0",
+    "@aws-sdk/credential-providers": "^3.699.0",
+    "@aws-sdk/middleware-retry": "^3.374.0",
+    "@aws-sdk/s3-request-presigner": "^3.701.0",
+    "@smithy/middleware-retry": "^3.0.28",
+    "better-sqlite3": "^11.9.1",
+    "cors": "^2.8.5",
+    "csv-parser": "^3.0.0",
+    "dotenv": "^16.4.5",
+    "ejs": "^3.1.10",
+    "express": "^4.21.1",
+    "express-session": "^1.18.1",
+    "openid-client": "^5.7.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3"
+  }
+}

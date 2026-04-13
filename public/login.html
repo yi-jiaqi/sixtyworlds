@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sixty Worlds - Sign In</title>
+  <link rel="icon" type="image/svg+xml" href="/static/sixty-worlds-logo.svg">
+  <link rel="stylesheet" href="/login.css">
+  <script src="/auth.runtime.js"></script>
+  <script type="module" src="/login.js"></script>
+</head>
+
+<body class="login-page">
+  <main class="login-shell">
+    <img class="login-logo" src="/static/sixty-worlds-logo.svg" alt="Sixty Worlds logo">
+    <h1 class="login-title">Sixty Worlds</h1>
+    <p class="login-subtitle">Sign in to upload and manage your worlds.</p>
+
+    <button id="googleLoginBtn" class="login-btn login-btn-primary" type="button">Continue With Google</button>
+
+    <div class="login-divider">
+      <span>or</span>
+    </div>
+
+    <div class="login-email-form">
+      <input id="emailInput" class="login-input" type="email" placeholder="Email">
+      <input id="passwordInput" class="login-input" type="password" placeholder="Password">
+      <div class="login-email-actions">
+        <button id="emailSignInBtn" class="login-btn login-btn-secondary" type="button">Email Sign In</button>
+        <button id="emailSignUpBtn" class="login-btn login-btn-secondary" type="button">Create Account</button>
+      </div>
+    </div>
+
+    <p id="loginStatus" class="login-status" aria-live="polite"></p>
+
+    <a class="login-back-link" href="/home.html">Back To Home</a>
+  </main>
+</body>
+
+</html>

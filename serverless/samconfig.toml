@@ -1,0 +1,13 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "sixtyworlds-sam-test"
+resolve_s3 = true
+s3_prefix = "sixtyworlds-sam-test"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "StageName=\"dev\" Region=\"us-east-2\" CognitoUserPoolId=\"\" CognitoUserPoolClientId=\"\" CognitoIssuer=\"\" JwtIssuer=\"https://securetoken.google.com/sixtyworldstest\" JwtAudience=\"sixtyworldstest\" PreviewBucket=\"sixtyworlds-previews\" ModelBucket=\"sixtyworlds-models\""
+image_repositories = []
+
+[default.global.parameters]
+region = "us-east-2"

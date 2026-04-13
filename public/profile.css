@@ -1,0 +1,125 @@
+/* Profile page specific styles */
+
+/* Header actions */
+.profile-header-actions {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+}
+
+.profile-page .home-brand-title {
+  letter-spacing: 0.03em;
+}
+
+.profile-page .home-brand-slogan {
+  max-width: min(62vw, 700px);
+}
+
+/* Upload button */
+.home-upload-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.profile-action-btn {
+  border: none;
+  background: transparent;
+  color: #20314b;
+  padding: 4px 2px;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.profile-action-btn:hover {
+  text-decoration: underline;
+}
+
+.profile-action-btn-primary {
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(32, 49, 75, 0.22);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+.profile-action-btn-primary:hover {
+  text-decoration: none;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+/* Footer with logout */
+.profile-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 0 16px;
+}
+
+.profile-logout-link {
+  border: none;
+  background: transparent;
+  color: #7a889d;
+  padding: 2px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.profile-logout-link:hover {
+  color: #20314b;
+  text-decoration: underline;
+}
+
+/* World card adjustments */
+.profile-page .world-about {
+  gap: 6px;
+}
+
+/* Responsive */
+@media (max-width: 920px) {
+  .profile-action-btn {
+    font-size: 12px;
+  }
+
+  .profile-action-btn-primary {
+    padding: 6px 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  .profile-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .profile-page .home-brand-copy {
+    order: 3;
+    width: 100%;
+    text-align: left;
+    align-items: flex-start;
+    padding: 0;
+  }
+
+  .profile-header-actions {
+    margin-left: auto;
+  }
+
+  .profile-action-btn {
+    padding: 2px 0;
+    font-size: 11px;
+  }
+
+  .profile-action-btn-primary {
+    padding: 5px 12px;
+  }
+
+  .profile-page .home-brand-slogan {
+    max-width: 50vw;
+  }
+}

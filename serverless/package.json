@@ -1,0 +1,20 @@
+{
+  "name": "sixtyworlds-serverless",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:local-data": "node scripts/prepare-local-data.mjs",
+    "start:local": "LOCAL_DATA_MODE=1 LOCAL_AUTH_BYPASS=1 LOCAL_BASE_URL=http://127.0.0.1:3001 node local-api.js",
+    "start:local:auth": "LOCAL_DATA_MODE=1 LOCAL_BASE_URL=http://127.0.0.1:3001 node local-api.js"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.701.0",
+    "@aws-sdk/client-dynamodb": "^3.701.0",
+    "@aws-sdk/client-s3": "^3.701.0",
+    "@aws-sdk/lib-dynamodb": "^3.701.0",
+    "@aws-sdk/s3-request-presigner": "^3.701.0",
+    "sam": "^0.0.7",
+    "uuid": "^11.0.5"
+  }
+}

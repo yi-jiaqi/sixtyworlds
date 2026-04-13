@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Sixty Worlds - Prototype 1.7</title>
+	<link rel="icon" type="image/svg+xml" href="/static/sixty-worlds-logo.svg">
+	<link rel="stylesheet" href="/home.css">
+	<script src="/auth.runtime.js"></script>
+	<script type="module" src="/home.js"></script>
+</head>
+
+<body class="home-page">
+	<header class="home-header">
+		<div class="home-brand">
+			<img class="home-logo" src="/static/sixty-worlds-logo.svg" alt="Sixty Worlds logo">
+		</div>
+		<div class="home-brand-copy">
+			<div class="home-brand-title">Sixty Worlds</div>
+			<div class="home-brand-slogan">a 3D space model sharing site</div>
+		</div>
+		<button id="authButton" class="home-auth-btn" type="button">Log In</button>
+	</header>
+
+	<section class="home-search-row">
+		<div class="home-search-wrap">
+			<input id="searchInput" class="home-search-input" type="text" placeholder="Search by title or author" autocomplete="off">
+			<div id="searchSuggestionsList" class="home-search-suggestions" hidden></div>
+		</div>
+		<div class="home-sort-wrap" id="sortGroup">
+			<span class="home-sort-label">Sort by</span>
+			<button id="sortTime" class="home-sort-toggle" type="button" aria-pressed="false">
+				<span>Time</span>
+			</button>
+			<button id="sortLikes" class="home-sort-toggle" type="button" aria-pressed="false">
+				<span>Likes</span>
+			</button>
+		</div>
+		<div class="home-upload-placeholder" aria-hidden="true"></div>
+	</section>
+
+	<main class="home-main">
+		<div id="model-container" class="world-grid"></div>
+		<div id="sentinel" aria-hidden="true"></div>
+		<footer class="home-footer">
+			<img class="home-footer-logo" src="/static/sixty-worlds-logo.svg" alt="Sixty Worlds">
+		</footer>
+	</main>
+
+</body>
+
+</html>

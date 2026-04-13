@@ -1,0 +1,899 @@
+/* General page styling */
+body {
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* Upper Section */
+header {
+  background-color: #f5f5f5;
+  padding: 20px;
+  display: flex;
+  /* align-items: center; */
+}
+
+.header-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  background-color: transparent;
+  border: 1px solid #ccc;
+}
+
+.header-container h1 {
+  font-size: 28px;
+  margin: 0;
+}
+
+.footer-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  background-color: transparent;
+  border: 1px solid #ccc;
+
+}
+
+.profile-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+#search-bar {
+  font-size: 16px;
+  border: 1px solid #ccc;
+  border-radius: 15px;
+
+  flex: 1;                    /* Allow the search bar to grow and take space */
+  max-width: 400px;           /* Limit the maximum width */
+  margin: 0 20px;             /* Add space around the search bar */
+  padding: 5px 10px;          /* Add padding inside the input */
+
+
+
+}
+
+.text-button {
+  float: right;
+  padding: 8px 16px;
+  font-size: 16px;
+  color: white;
+  background-color: #007bff;
+  border: none;
+  border-radius: 15px;
+  cursor: pointer;
+  text-align: center; 
+}
+
+.upload-button {
+  padding: 8px 16px;
+  font-size: 16px;
+  color: white;
+  background-color: #2e968a;
+  border: none;
+  border-radius: 15px;
+  cursor: pointer;
+  text-align: center; 
+}
+
+.config-button {
+  float: right;
+  padding: 8px 16px;
+  font-size: 16px;
+  color: white;
+  background-color: #5e42b3;
+  border: none;
+  border-radius: 15px;
+  cursor: pointer;
+  text-align: center; 
+}
+
+.text-button:hover {
+  background-color: #0056b3;
+}
+
+/* Main Container */
+main {
+  flex-grow: 1;
+  padding: 20px;
+  display: flex;
+  justify-content: center;
+}
+
+/* Model Container */
+#model-container {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  justify-content: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); /* Default: 3 columns */
+}
+
+@media (max-width: 1200px) {
+  #model-container {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); /* 2 columns for medium screens */
+  }
+}
+
+@media (max-width: 768px) {
+  #model-container {
+    grid-template-columns: repeat(1, minmax(0, 1fr)); /* 1 column for small screens */
+  }
+}
+
+/* Model Preview Items */
+.item {
+  background-color: transparent;
+  padding: 8px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 16px;
+  max-height: fit-content; /* Ensure the item doesn't grow unnecessarily */
+}
+
+.item img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 8px;
+  background-color: #ccc;
+}
+
+/* Placeholder Animation */
+.placeholder {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background-color: #ccc;
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  0%, 100% { background-color: #e0e0e0; }
+  50% { background-color: #d0d0d0; }
+}
+
+/* Text Styling */
+.textbox-model {
+  font-size: 16px;
+  font-weight: bold;
+  color: #333;
+}
+
+.textbox-author {
+  font-size: 14px;
+  font-weight: bold;
+  color: #333;
+}
+
+.label-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.label {
+  background-color: #e0e0e0;
+  border-radius: 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: #555;
+}
+
+/* Footer Section */
+footer {
+  background-color: #f5f5f5;
+  padding: 5px;
+  text-align: center;
+
+/* 
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px;
+  background-color: transparent;
+  border: 1px solid #ccc; */
+}
+
+.explanation {
+  padding: 2px;
+  margin: 5px
+}
+
+/* Button Styling */
+.bottom-right-button {
+  /* position: fixed; */
+  bottom: 20px;
+  right: 20px;
+  background-color: transparent;
+  color: black;
+  text-decoration: underline;
+  cursor: pointer;
+  font-family: Arial;
+  font-style: italic;
+  font-size: 16px;
+  border: none;
+  outline: none;
+  transition: all 0.3s ease;
+}
+
+.bottom-right-button:hover {
+  color: #007BFF;
+}
+
+/* Box-sizing */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+#sentinel {
+  position: relative;
+  bottom: 200px; /* Adjust based on desired load trigger distance from footer */
+  width: 100%;
+  height: 1px; /* Small height to minimize space */
+  visibility: hidden; /* Invisible trigger */
+}
+
+.end-message {
+  text-align: center;
+  font-size: 18px;
+  margin-top: 20px;
+  color: #888;
+
+  grid-column: 1 / -1; /* Span the entire row */
+  justify-self: center; /* Center-align the message within the row */
+}
+
+
+/* Basic styling for the floating UI */
+.floating-ui {
+  position: fixed;
+  padding: 20px;
+  gap:10px;
+  z-index: 1000;
+  pointer-events: auto;
+  border: 1px solid #ddd;
+  box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  border-radius: 8px;
+}
+
+.guide-ui {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  translate: -50% -50%;
+  background-color: rgba(255, 255, 255, 1);
+  border: 1px solid #ddd;
+  box-shadow: 0px 4px 8px rgba(0, 0, 0, 0.1);
+  z-index: 1000;
+  border-radius: 8px;
+}
+.guide-ui img {
+  display: block;
+  max-width: 100%;
+  width: auto;
+}
+
+
+.comments {
+    flex: 1;
+    overflow-y: auto;
+    margin-bottom: 8px; /* Reduced margin */
+    padding-right: 8px;
+}
+
+/* Comment UI specific styling */
+.comment-ui {
+    display: flex;
+    background: rgba(248, 249, 250, 0.95);
+    flex-direction: column;
+    max-height: 80vh;
+    padding: 16px;
+    overflow: hidden; /* Prevent content from spilling out */
+}
+
+.comment-input {
+    position: sticky;
+    bottom: 0;
+    padding: 8px;
+    border-top: 1px solid rgba(0,0,0,0.1);
+    display: flex;
+    gap: 8px;
+    /* Remove negative margins */
+    width: 100%; /* Contain within parent */
+    box-sizing: border-box; /* Include padding in width calculation */
+}
+
+.comment-box {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.comment-item {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(0,0,0,0.1);
+}
+
+/* Additional styles for elements */
+.floating-ui h4 {
+  margin: 0 0 10px;
+}
+
+.floating-ui .item,
+.floating-ui .comment-item {
+  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.primary-btn,
+.secondary-btn,
+.like-btn,
+.minor-btn {
+  padding: 5px 10px;
+  border: none;
+  cursor: pointer;
+  border-radius: 3px;
+  margin-right: 10px; /* Add margin between buttons */
+  margin-bottom: 10px;
+}
+
+.primary-btn {
+  background-color: #007bff;
+  color: #fff;
+}
+
+.secondary-btn {
+  background-color: #6c757d;
+  color: #fff;
+}
+
+.like-btn,
+.minor-btn {
+  background-color: #28a745;
+  color: #fff;
+}
+
+.comment-box {
+  width: calc(100% - 60px);
+  padding: 5px;
+  border: 1px solid #ddd;
+  border-radius: 3px;
+}
+
+.comment-input {
+  display: flex;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.comment-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid rgba(0,0,0,0.1);
+}
+
+.comment-name {
+  font-weight: bold;
+  color: #333;
+  min-width: 80px;
+  flex-shrink: 0;
+}
+
+.comment-content {
+  flex: 1;
+  word-break: break-word;
+  color: #444;
+}
+
+.comment-meta {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.comment-date {
+  font-size: 0.8em;
+  color: #888;
+  font-style: italic;
+}
+
+.comments {
+  max-height: 300px;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+/* Responsive behavior */
+
+
+@media (max-width: 720px) {
+  .config-ui {
+    display: none;
+  }
+  .comment-ui {
+    display: none;
+  }
+  .shortcuts-ui {
+    display: none;
+  }
+}
+
+.notification-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  z-index: 1001;
+}
+
+.pointer-hint {
+  background-color: rgba(0, 0, 0, 0.8);
+  color: white;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0;
+  transition: all 0.3s ease;
+  transform: translateX(100%);
+}
+
+.pointer-hint.visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+
+.fading-window {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.7); /* Semi-transparent */
+  color: white;
+  padding: 15px 20px;
+  border-radius: 8px;
+  font-size: 16px;
+  z-index: 1000;
+  opacity: 1;
+  transition: opacity 1s ease-in-out; /* Smooth fade-out */
+}
+
+label {
+  font-weight: bold;
+  margin-right: 10px;
+}
+input {
+  padding: 5px;
+  font-size: 14px;
+}
+
+/* General Styles */
+.config-ui {
+
+  background: rgba(248, 249, 250, 0.95);
+  flex-direction: column;
+  gap: 8px; /* Add spacing between elements */
+  width: 15vw;
+  min-width: 270px;
+  transition: left 0.3s ease-out;
+}
+
+/* Form Group Layout */
+.form-group {
+  display: flex;
+  flex-direction: row; /* Change to row */
+  justify-content: space-between; /* Add space between */
+  align-items: center; /* Center items vertically */
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.form-group label {
+  font-weight: bold;
+  color: #666;
+  flex: 0 0 auto; /* Prevent label from growing */
+}
+
+.form-group .input-field {
+  width: 60%; /* Give input a fixed proportion */
+  padding: 8px 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+/* Config Details Layout */
+.config-details p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  margin: 0; /* Remove default paragraph margin */
+}
+
+.config-details strong {
+  color: #666;
+}
+
+.config-value {
+  color: #333;
+  text-align: right;
+}
+
+/* Button Group Layout */
+.button-group {
+  display: flex;
+  flex-wrap: wrap; /* Wrap buttons to the next line if needed */
+  gap: 10px;
+}
+
+/* Button Styles */
+button {
+  border: none;
+  border-radius: 4px;
+  padding: 10px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+/* Main Button Style */
+.main-button {
+  background-color: #28a745; /* Green */
+  color: white;
+}
+
+.main-button:hover {
+  background-color: #218838;
+}
+
+/* Config Button Style */
+.config-button {
+  background-color: #007bff; /* Blue */
+  color: white;
+}
+
+.config-button:hover {
+  background-color: #0056b3;
+}
+
+/* Cancel Button Style */
+.cancel-button {
+  background-color: #dc3545; /* Red */
+  color: white;
+}
+
+.cancel-button:hover {
+  background-color: #c82333;
+}
+
+
+.shortcuts-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.shortcut-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.shortcut-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.shortcut-icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
+.shortcut-key {
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 15px;
+  min-width: 15px;
+  text-align: center;
+}
+
+/* Shortcut key styling */
+.shortcut-key {
+    background-color: rgba(255, 255, 255, 0.2);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    min-width: 15px;
+    text-align: center;
+    margin: 0;
+    user-select: none;
+    transition: background-color 0.2s ease;
+}
+
+/* Special styling for mouse shortcut */
+.shortcut-key.mouse-key {
+    border-radius: 12px;
+    padding: 4px 10px;
+}
+
+/* Hover effect for clickable shortcuts */
+.shortcut-key.clickable {
+    cursor: pointer;
+}
+
+.shortcut-key.clickable:hover {
+    background-color: rgba(255, 255, 255, 0.3);
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.floating-ui {
+  position: fixed;
+  transition: all 0.3s ease-out;
+  padding: 13px;
+  gap: 10px;
+  border-radius: 8px;
+  box-shadow: 0 0 10px rgba(0,0,0,0.1);
+  max-width: 400px;
+  user-select: none;          /* Prevent text selection */
+  -webkit-user-select: none;  /* Safari specific */
+  -webkit-touch-callout: none; /* iOS Safari */
+  -webkit-tap-highlight-color: transparent; /* Remove tap highlight on mobile */
+  touch-action: none;         /* Prevent default touch actions */
+  pointer-events: auto;       /* Ensure UI elements still receive events */
+}
+
+/* Allow pointer events on specific interactive elements */
+.floating-ui button,
+.floating-ui input,
+.floating-ui .clickable {
+  pointer-events: auto;
+  touch-action: manipulation; /* Optimize touch behavior */
+}
+
+.shortcuts-ui {
+
+  background-color: rgba(255, 255, 255, 0.9);
+  position: fixed;
+  transition: left 0.3s ease-out;
+  gap: 10px;
+  border-radius: 8px;
+}
+
+.exit-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.exit-button {
+  border: none;
+  padding: 10px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background-color 0.2s ease;
+  color: white;
+}
+
+.show-button {
+  background-color: rgba(128, 128, 128, 0.9);
+}
+
+.show-button:hover {
+  background-color: rgba(108, 108, 108, 0.9);
+}
+
+.exit-button-red {
+  background-color: rgba(255, 75, 75, 0.9);
+}
+
+.exit-button-red:hover {
+  background-color: rgba(255, 45, 45, 0.9);
+}
+
+.joystick-ui {
+  position: fixed;
+  width: 120px;
+  height: 120px;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 50%;
+  z-index: 1000;
+  transition: opacity 0.3s ease;
+
+  transform: translate(-30%, -20%);
+  /* joystick is centerally assigned (instead of top-left assigned) */
+  opacity: 0.5;
+  touch-action: none;
+}
+
+.joystick-ui.ui-visible {
+  opacity: 1;
+}
+
+.joystick-ui:active {
+  opacity: 0.8;
+}
+
+
+.action-ui.ui-visible {
+  opacity: 0.6;
+}
+
+.jump-button {
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.jump-button:active {
+  background: rgba(255, 255, 255, 0.5);
+  transform: scale(0.95);
+}
+
+.action-ui {
+  position: fixed;
+  width: 80px;
+  height: 80px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  z-index: 1000;
+  transition: opacity 0.3s ease;
+  opacity: 0.5;
+  touch-action: none;
+  transform: translate(40%, -50%);
+  /* action is centerally assigned (instead of top-left assigned) */
+}
+
+
+.exit-ui {
+  position: fixed;
+  transition: all 0.3s ease-out;
+  background: rgba(255, 255, 255, 0.9);
+  z-index: 1000;
+}
+
+.scenes-container {
+  display: flex;
+  flex-direction: row;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 10px 0;
+}
+
+.scene-key {
+  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.2s;
+}
+
+.scene-key:hover {
+  background: rgba(240, 240, 240, 0.9);
+}
+
+.scenes-ui {
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.9);
+
+}
+
+
+/* Toggle Switch Styles */
+.scene-attach-toggle {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 20px;
+}
+
+.scene-attach-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ccc;
+  transition: .4s;
+  border-radius: 20px;
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 16px;
+  width: 16px;
+  left: 2px;
+  bottom: 2px;
+  background-color: white;
+  transition: .4s;
+  border-radius: 50%;
+}
+
+input:checked + .slider {
+  background-color: #4285f4;
+}
+
+input:checked + .slider:before {
+  transform: translateX(20px);
+}
+
+
+.loading-container {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(0, 0, 0, 0.8);
+  padding: 20px;
+  border-radius: 8px;
+  color: white;
+  z-index: 1000;
+  text-align: center;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 10px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #3498db;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.loading-message {
+  font-size: 14px;
+  margin-top: 10px;
+}

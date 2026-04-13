@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+	<title>Sixty Worlds - Prototype 1.7</title>
+	<link rel="icon" type="image/svg+xml" href="/static/sixty-worlds-logo.svg">
+	<link rel="stylesheet" href="/style.css">
+	<script src="/auth.runtime.js"></script>
+	<script src="/lib/nipple.js"></script>
+	<script type="importmap">
+		{
+		  "imports": {
+			"three": "../build/three.module.js",
+			"three/addons/": "../jsm/"
+		  }
+		}
+		</script>
+	<script type="module">
+		/*
+		TODO for tour's index.html
+		1. Identifying two things:
+			  A.Is it from online ?
+				-> Yes! Pre assigned URL, download progression bar
+				-> No! Load local model, Pre assigned URL for upload
+			  B.Is the visitor the author ?
+				-> Yes! Load traces from firestore + comments & reaction UI!
+				  -> No! Just comments & reaction UI!
+					-> No! file is from local
+					  -> Load config UI!
+	
+						-> Load model(with or without collision) !
+	
+						  2. How many UIs:
+							  comments UI
+							  config UI
+							  download & upload Progression Bar
+	
+		3. More features:
+			Reaction;
+			Trace highlight
+		*/
+		import { createConfigUI, createCommentUI, showLoadingGear, hideLoadingGear, createShortcutsUI, checkUIExistence, isMobileDevice, createExitUI, createJoystickUI, createActionUI, showMessage, createGuideUI, createScenesUI, Scene } from './ui.js';
+		import { fetchUserState, getAuthorInfoBySerial, getModelData_Cloud } from './script.js';
+		import { loadModel } from './load.js';
+		import { uploadWorld } from './upload.js';
+		let { isAuthenticated, userInfo } = await fetchUserState()
+		const serial = getQueryParams_Serial();
+		// let blobUrl, modelName;
+		let imTheAuthur;
+		let myUID
+		if (userInfo && userInfo.sub) { myUID = userInfo.sub } else { myUID = 'missingUID' }
+
+
+		let authorUID;
+
+		if (serial !== null && serial !== 'missingSerial') {
+			authorUID = await getAuthorInfoBySerial(serial);
+		} else {
+			authorUID = myUID
+		}
+		// let author_name = authorInfo.author_name;
+		let modelObject;
+
+
+
+		/*
+			 ##
+			###
+		   # ##
+		  #  ##
+		 #######
+			 ##
+			 ##
+		Basic Functions - Get the local file when opening
+		*/
+
+		function onWindowResize() {
+			camera.aspect = window.innerWidth / window.innerHeight;
+			camera.updateProjectionMatrix();
+			renderer.setSize(window.innerWidth, window.innerHeight);
+		}
+
+		function getQueryParams_Serial() {
+			const params = new URLSearchParams(window.location.search);
+			let serial = params.get('serial') || 'missingSerial';
+			// let blobUrl = params.get('blobUrl');
+			return serial
+		}
+
+		// Step 0: Declare global variables
+		let blobUrl = ''; // Empty by default
+		let modelName = ''; // Empty by default
+		let modelIsLoaded = false;
+
+		// Step 1: Safe trigger point for page loading
+		function initializePage() {
+			console.log("Initializing...");
+
+			// Case 1: Check if blobUrl and modelName are already set
+			if (blobUrl && modelName) {
+				console.log('Data already loaded. Using existing variables: ', blobUrl);
+				return;
+			}
+
+			// Case 2: Check sessionStorage for stored model data
+			const storedData = JSON.parse(sessionStorage.getItem('modelData') || '{}');
+			if (storedData.fileData && storedData.modelName) {
+				console.log('Data retrieved from sessionStorage.');
+
+				// Recreate the Blob URL from stored Base64 data
+				const byteCharacters = atob(storedData.fileData.split(',')[1]);
+				const byteNumbers = new Array(byteCharacters.length).fill().map((_, i) => byteCharacters.charCodeAt(i));
+				const byteArray = new Uint8Array(byteNumbers);
+				const blob = new Blob([byteArray], { type: storedData.mimeType });
+
+				blobUrl = URL.createObjectURL(blob); // Create a new Blob URL
+				modelName = storedData.modelName;
+
+				console.log('Blob URL recreated:', blobUrl);
+
+
+				return;
+			}
+
+			// Case 3: No data available; wait for message event
+			console.log('[Local] Waiting for message event to receive data.\n[Online] No blobUrl or fileName detected. Waiting for loading with serial');
+		}
+
+		let messageReceived = false
+		// Step 2: Message event listener
+		window.addEventListener('message', async (event) => {
+			messageReceived = true;
+			if (event.origin !== window.location.origin) {
+				console.warn('Untrusted origin:', event.origin);
+				return;
+			}
+
+			const { fileName, blob, mimeType } = event.data;
+
+			if (blob) {
+				console.log('File received:', fileName);
+				
+				try {
+					// Show loading progress
+					showLoadingProgress('Processing file...');
+					
+					// Create blob URL in a separate task to avoid blocking
+					await new Promise(resolve => setTimeout(resolve, 0));
+					blobUrl = URL.createObjectURL(blob);
+					modelName = fileName;
+
+					console.log('Blob URL created:', blobUrl);
+
+					// Store minimal metadata
+					const metadata = {
+						modelName: fileName,
+						mimeType: mimeType,
+						timestamp: Date.now()
+					};
+
+					// Use localStorage instead of sessionStorage for larger capacity
+					try {
+						localStorage.setItem('modelMetadata', JSON.stringify(metadata));
+					} catch (e) {
+						console.warn('Failed to store metadata:', e);
+					}
+
+					hideLoadingProgress();
+					preModelLoading();
+				} catch (error) {
+					console.error('Error processing file:', error);
+					showMessage('Error loading file. Please try again.');
+					hideLoadingProgress();
+				}
+			} else {
+				console.error('No file data received.');
+			}
+		});
+
+		// Add these helper functions
+		function showLoadingProgress(message) {
+			const loadingUI = document.createElement('div');
+			loadingUI.id = 'loading-progress';
+			loadingUI.innerHTML = `
+				<div class="loading-container">
+					<div class="loading-spinner"></div>
+					<div class="loading-message">${message}</div>
+				</div>
+			`;
+			document.body.appendChild(loadingUI);
+		}
+
+		function hideLoadingProgress() {
+			const loadingUI = document.getElementById('loading-progress');
+			if (loadingUI) {
+				loadingUI.remove();
+			}
+		}
+
+		// Step 3: Trigger page initialization
+		if (!messageReceived) {
+			initializePage();
+			preModelLoading();
+		}
+
+		window.addEventListener("load", () => {
+			console.log("tour.html is fully loaded, requesting data...");
+			window.opener.postMessage({ type: "requestData" }, "*");
+		});
+
+
+		/*
+		  #######
+		  ##
+		  ##
+		  ######
+			   ##
+		  ##   ##
+		   #####
+		Loading the model:
+		data = {
+		model_url:_______,
+		...,
+		...,
+		}
+		*/
+
+
+
+
+		function preModelLoading() {
+			if (serial === 'missingSerial' || serial === undefined) {//load local
+				console.log("Loading LOCAL model, serial:", serial)
+				if (blobUrl) {
+					const currentDate = new Date();
+					modelObject = {
+						model_name: modelName,
+						model_url: blobUrl,
+						author_UID: userInfo.sub,
+						author_name: userInfo.nickname,
+						upload_date: currentDate,
+						likes: 0,
+					}
+					loadModel(modelObject, () => {
+						console.log("Local model loaded successfully!");
+						hideLoadingGear();
+					})
+					createConfigUI(modelObject, true, authorUID, blobUrl)
+					createExitUI()
+					createJoystickUI()
+					createActionUI()
+					createGuideUI()
+					createScenesUI()
+
+
+				} else {
+					// Wait for 3 seconds before showing the alert if `messageReceived` is true
+					setTimeout(() => {
+						if (!messageReceived) {
+							alert("[ERROR] blobUrl and fileName is missing, Please screenshot this to jiaqi.yi.ny@gmail.com");
+						}
+					}, 3060); // 3000ms = 3 seconds
+				}
+			} else {//load cloud,
+				console.log("Loading online model,serial:", serial)
+				getModelData_Cloud(serial).then(data => {
+					if (data) {
+						modelObject = data
+						console.log(data)
+						// showLoadingGear();
+						loadModel(data, () => {
+							console.log("Online model loaded successfully!");
+							hideLoadingGear();
+							// Example function to hide loading UI
+							if (serial == 'missingSerial' || serial == undefined) {
+								authorUID = userInfo.sub
+							}
+
+							if (serial === 'missingSerial' && serial != undefined) {
+								imTheAuthur = true
+							} else {
+								imTheAuthur = authorUID == myUID
+							}
+
+							if (imTheAuthur) {
+								console.log("[Validated] The user is the authur")
+								createConfigUI(modelObject, false, authorUID, blobUrl)
+								createExitUI()
+								createJoystickUI()
+								createActionUI()
+								createGuideUI()
+								createScenesUI()
+							} else {
+								console.log("[Validated] The user is Not the authur")
+								createConfigUI(modelObject, false, authorUID)
+								createExitUI()
+								createJoystickUI()
+								createActionUI()
+							}
+							createCommentUI(modelObject)
+							createShortcutsUI()
+							createGuideUI()
+							createScenesUI()
+							checkUIExistence()
+						})
+					}
+				});
+
+			}
+
+
+			modelIsLoaded = true;
+		}
+
+
+
+
+
+
+
+
+
+		/*
+		   #####
+		  ##
+		  ##
+		  ######
+		  ##   ##
+		  ##   ##
+		   #####
+		If I'm the author, then I should:
+		1. have a button for toggle flying / walking;
+		2. have a button for "locate current position as starting point"
+		*/
+
+
+
+		/*
+		  #########
+			   ##
+			  ##
+			 ##
+			##
+		   ##
+		  ##
+		If I'm NOT the author, then I should:
+		Comment
+		*/
+
+		/*
+		   #####
+		  ##   ##
+		  ##   ##
+		   #####
+		  ##   ##
+		  ##   ##
+		   #####
+		[UPLOAD]
+		Generate preview, upload file and photo;
+		If interrupted, send a "disable" 
+		*/
+		function respondToClient(config) {
+			/*
+			This backend function is going to:
+			1. get the serial, which is the number of lines of "/worlds.csv -1", get the current date; 
+			2. add them into the config object, write the config object as an item to the last line of the /worlds.csv;
+			3. generate the preAssignedURLs (does it need the information of the files?)
+			4. send the preAssignedURLs and serials back to client.
+			*/
+
+
+		}
+
+
+	</script>
+	<style>
+		html,
+		body {
+			margin: 0;
+			padding: 0;
+			overflow: hidden;
+			height: 100%;
+		}
+
+		canvas {
+			display: block;
+			position: fixed;
+			top: 0;
+			left: 0;
+			width: 100%;
+			height: 100%;
+			touch-action: none;
+		}
+	</style>
+</head>
+
+<body>
+	<div class="notification-container">
+		<div id="pointer-hint" class="pointer-hint">Click anywhere to start</div>
+	</div>
+	<div id="container"></div>
+	<div id="viewer-container"></div>
+	<div id="config-window" class="popup hidden"></div>
+	<div id="feedback-window" class="popup hidden"></div>
+	<script type="module">
+
+
+		import { showMessage } from './ui.js';
+
+
+		// Add this to your existing script
+		document.addEventListener('DOMContentLoaded', () => {
+			const hint = document.getElementById('pointer-hint');
+			hint.classList.add('visible');
+
+			// Hide the hint when pointer is locked
+			document.addEventListener('pointerlockchange', () => {
+				if (document.pointerLockElement) {
+					hint.classList.remove('visible');
+				}
+			});
+
+			// Don't show hint immediately, wait for hideLoadingGear
+			document.addEventListener('mousedown', () => {
+				if (!document.pointerLockElement) {
+					hint.textContent = 'Press ESC to show cursor';
+				}
+			});
+
+			// document.addEventListener('pointerlockchange', () => {
+			// 	if (document.pointerLockElement) {
+			// 		hint.classList.remove('visible');
+			// 	} else {
+			// 		hint.textContent = 'Click anywhere to start';
+			// 		hint.classList.add('visible');
+			// 	}
+			// });
+
+
+			// Update messages based on pointer lock
+			document.addEventListener('mousedown', () => {
+				if (!document.pointerLockElement) {
+					showMessage('Press ESC to show cursor');
+				}
+			});
+
+			document.addEventListener('pointerlockchange', () => {
+				if (document.pointerLockElement) {
+					// Don't show any message when entering pointer lock
+				} else {
+					showMessage('Click anywhere to start');
+				}
+			});
+		});
+	</script>
+</body>
+
+</html>
